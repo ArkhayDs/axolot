@@ -122,6 +122,8 @@ var ErrUnauthorized = errors.New("unauthorized")
 
 // Lost tells whether a call failed before reaching the server's tool: session gone, server down or token refused.
 // A new session may then retry it; a timeout mid-call is never lost, since the tool may have run.
+// shortcut: a call in flight when another call on the same session finds it gone is reported lost, so two chats using
+// one server during its restart may run a write twice; retry only read-only tools if that ever shows up.
 func Lost(err error) bool {
 	return errors.Is(err, sdk.ErrSessionMissing) || errors.Is(err, sdk.ErrConnectionClosed) ||
 		errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, ErrUnauthorized)

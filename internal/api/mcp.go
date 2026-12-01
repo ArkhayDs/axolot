@@ -274,6 +274,8 @@ func (s *Server) deleteMcpServer(w http.ResponseWriter, r *http.Request) {
 	s.oauthMu.Lock()
 	delete(s.oauthSources, id)
 	s.oauthMu.Unlock()
+	// shortcut: an answer still running reopens the deleted server on its next call, kept until Axolot stops;
+	// leave a lasting failure in its pool entry if that ever matters.
 	s.mcpSessions.forget(id)
 	w.WriteHeader(http.StatusNoContent)
 }
