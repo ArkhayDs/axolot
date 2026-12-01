@@ -56,10 +56,11 @@ type Server struct {
 	oauthSources map[int64]*oauthSource
 	approvals    approvals
 	mcpSessions  mcpPool
+	handler      http.Handler
 }
 
 // New wires the routes.
-func New(cfg Config) http.Handler {
+func New(cfg Config) *Server {
 	s := &Server{cfg: cfg, hub: newHub(), pulls: map[string]pullState{}, logins: map[string]*mcpLogin{}, oauthSources: map[int64]*oauthSource{}}
 	s.mcpSessions.open = s.openMcp
 	mux := http.NewServeMux()
@@ -103,7 +104,18 @@ func New(cfg Config) http.Handler {
 	mux.HandleFunc("POST /api/chat/document", s.chatDocument)
 	mux.HandleFunc("POST /api/chat/image", s.chatImage)
 	mux.Handle("/", spa(cfg.Static))
-	return sameOrigin(mux)
+	s.handler = sameOrigin(mux)
+	return s
+}
+
+// ServeHTTP serves the API and the embedded web UI.
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	s.handler.ServeHTTP(w, r)
+}
+
+// CloseMcpSessions ends the chat's MCP sessions as Axolot stops, giving up when ctx ends.
+func (s *Server) CloseMcpSessions(ctx context.Context) {
+	s.mcpSessions.closeAll(ctx)
 }
 
 // sameOrigin blocks cross-site writes: the app has no login, so any web page could otherwise POST to it.

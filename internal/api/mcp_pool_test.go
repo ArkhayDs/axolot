@@ -150,6 +150,39 @@ func TestPoolRetriesAForgottenFailureAtOnce(t *testing.T) {
 	}
 }
 
+func TestPoolCloseEndsEverySession(t *testing.T) {
+	ts := mcpServerWithToken(t)
+	s, sealed := toolboxServer(t)
+	opens := countOpens(s)
+	a := store.McpServer{ID: 1, Name: "sentinelle", URL: ts.URL, Enabled: true, TokenEnc: sealed}
+	b := store.McpServer{ID: 2, Name: "autre", URL: ts.URL, Enabled: true, TokenEnc: sealed}
+	sessions := []*mcp.Session{
+		s.mcpSessions.session(context.Background(), a, nil).session,
+		s.mcpSessions.session(context.Background(), b, nil).session,
+	}
+
+	s.mcpSessions.closeAll(context.Background())
+	for _, session := range sessions {
+		if _, err := session.Call(context.Background(), "get_kpis", `{}`); !mcp.Lost(err) {
+			t.Fatalf("session still open, err=%v", err)
+		}
+	}
+	if s.mcpSessions.session(context.Background(), a, nil); opens.Load() != 3 {
+		t.Fatalf("closed session kept in the pool, opens=%d", opens.Load())
+	}
+}
+
+func TestPoolCloseGivesUpWhenStopTimeEnds(t *testing.T) {
+	p := &mcpPool{}
+	stuck := p.entry(1)
+	stuck.mu.Lock()
+	defer stuck.mu.Unlock()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	p.closeAll(ctx)
+}
+
 func TestPoolLeavesAStoppedServerOut(t *testing.T) {
 	ts := mcpServerWithToken(t)
 	s, sealed := toolboxServer(t)
