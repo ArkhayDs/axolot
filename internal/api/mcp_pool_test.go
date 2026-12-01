@@ -1,0 +1,140 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/arkhayds/axolot/internal/mcp"
+	"github.com/arkhayds/axolot/internal/store"
+)
+
+// countOpens makes the server's pool count its real openings.
+func countOpens(s *Server) *atomic.Int32 {
+	opens := &atomic.Int32{}
+	s.mcpSessions.open = func(ctx context.Context, m store.McpServer) openedMcp {
+		opens.Add(1)
+		return s.openMcp(ctx, m)
+	}
+	return opens
+}
+
+// restartable is an MCP server whose restart swaps the handler behind its address.
+func restartable(t *testing.T) (ts *httptest.Server, restart func()) {
+	t.Helper()
+	var serve atomic.Value
+	serve.Store(mcpHandlerWithToken())
+	ts = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		serve.Load().(http.HandlerFunc)(w, r)
+	}))
+	t.Cleanup(ts.Close)
+	return ts, func() { serve.Store(mcpHandlerWithToken()) }
+}
+
+func TestPoolSharesOneSessionBetweenTurns(t *testing.T) {
+	ts := mcpServerWithToken(t)
+	s, sealed := toolboxServer(t)
+	opens := countOpens(s)
+	m := store.McpServer{ID: 1, Name: "sentinelle", URL: ts.URL, Enabled: true, TokenEnc: sealed}
+
+	sessions := make(chan *mcp.Session, 3)
+	var wg sync.WaitGroup
+	for range 3 {
+		wg.Go(func() { sessions <- s.mcpSessions.session(context.Background(), m, nil).session })
+	}
+	wg.Wait()
+	close(sessions)
+	first := <-sessions
+	for session := range sessions {
+		if session != first {
+			t.Fatal("turns got different sessions")
+		}
+	}
+	if first == nil || opens.Load() != 1 {
+		t.Fatalf("session=%v opens=%d", first, opens.Load())
+	}
+}
+
+func TestPoolLeavesAFailedServerOutForAWhile(t *testing.T) {
+	opens := 0
+	p := &mcpPool{open: func(context.Context, store.McpServer) openedMcp {
+		opens++
+		return openedMcp{err: errors.New("down")}
+	}}
+	m := store.McpServer{ID: 1}
+
+	p.session(context.Background(), m, nil)
+	if o := p.session(context.Background(), m, nil); o.err == nil || opens != 1 {
+		t.Fatalf("err=%v opens=%d", o.err, opens)
+	}
+	p.entries[1].retryAt = time.Now()
+	if p.session(context.Background(), m, nil); opens != 2 {
+		t.Fatalf("not retried after the delay, opens=%d", opens)
+	}
+}
+
+func TestPoolRetriesAnOpeningCutByTheTurnEnding(t *testing.T) {
+	opens := 0
+	p := &mcpPool{open: func(ctx context.Context, _ store.McpServer) openedMcp {
+		opens++
+		return openedMcp{err: ctx.Err()}
+	}}
+	m := store.McpServer{ID: 1}
+	ended, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	p.session(ended, m, nil)
+	if p.session(context.Background(), m, nil); opens != 2 {
+		t.Fatalf("server left out after a turn ended, opens=%d", opens)
+	}
+}
+
+func TestPoolReopensALostSessionAndCallsOnceMore(t *testing.T) {
+	ts, restart := restartable(t)
+	s, sealed := toolboxServer(t)
+	opens := countOpens(s)
+	m := store.McpServer{ID: 1, Name: "sentinelle", URL: ts.URL, Enabled: true, TokenEnc: sealed}
+	if _, err := s.mcpSessions.call(context.Background(), m, "get_kpis", `{}`); err != nil {
+		t.Fatal(err)
+	}
+
+	restart()
+	got, err := s.mcpSessions.call(context.Background(), m, "get_kpis", `{}`)
+	if err != nil || got != "kpis" || opens.Load() != 2 {
+		t.Fatalf("got %q, err %v, opens=%d", got, err, opens.Load())
+	}
+}
+
+func TestPoolDoesNotRetryACallThatReachedTheServer(t *testing.T) {
+	ts := mcpServerWithToken(t)
+	s, sealed := toolboxServer(t)
+	opens := countOpens(s)
+	m := store.McpServer{ID: 1, Name: "sentinelle", URL: ts.URL, Enabled: true, TokenEnc: sealed}
+
+	if _, err := s.mcpSessions.call(context.Background(), m, "missing", `{}`); err == nil || opens.Load() != 1 {
+		t.Fatalf("err=%v opens=%d", err, opens.Load())
+	}
+}
+
+func TestPoolLeavesAStoppedServerOut(t *testing.T) {
+	ts := mcpServerWithToken(t)
+	s, sealed := toolboxServer(t)
+	opens := countOpens(s)
+	m := store.McpServer{ID: 1, Name: "sentinelle", URL: ts.URL, Enabled: true, TokenEnc: sealed}
+	if _, err := s.mcpSessions.call(context.Background(), m, "get_kpis", `{}`); err != nil {
+		t.Fatal(err)
+	}
+
+	ts.Close()
+	if _, err := s.mcpSessions.call(context.Background(), m, "get_kpis", `{}`); err == nil {
+		t.Fatal("call to a stopped server succeeded")
+	}
+	if o := s.mcpSessions.session(context.Background(), m, nil); o.err == nil || opens.Load() != 2 {
+		t.Fatalf("err=%v opens=%d", o.err, opens.Load())
+	}
+}

@@ -27,7 +27,9 @@ func toolboxServer(t *testing.T) (*Server, []byte) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &Server{cfg: Config{Box: box}, oauthSources: map[int64]*oauthSource{}}, sealed
+	s := &Server{cfg: Config{Box: box}, oauthSources: map[int64]*oauthSource{}}
+	s.mcpSessions.open = s.openMcp
+	return s, sealed
 }
 
 func TestToolboxOffersEnabledServersToolsUnderTheirName(t *testing.T) {
@@ -38,7 +40,6 @@ func TestToolboxOffersEnabledServersToolsUnderTheirName(t *testing.T) {
 		{Name: "sentinelle", URL: ts.URL, Enabled: true, TokenEnc: sealed},
 		{Name: "off", URL: ts.URL, Enabled: false, TokenEnc: sealed},
 	})
-	defer tools.close()
 
 	if len(tools.tools) != 1 || tools.tools[0].Name != "sentinelle__get_kpis" || len(tools.warnings) != 0 {
 		t.Fatalf("tools=%+v warnings=%v", tools.tools, tools.warnings)
@@ -56,16 +57,18 @@ func TestToolboxWarnsAboutServersItCannotOpen(t *testing.T) {
 	ts := mcpServerWithToken(t)
 	s, sealed := toolboxServer(t)
 
-	tools := s.openToolbox(context.Background(), []store.McpServer{
-		{Name: "ok", URL: ts.URL, Enabled: true, TokenEnc: sealed},
-		{Name: "down", URL: ts.URL, Enabled: true},
-		{Name: "lost", URL: ts.URL, Enabled: true, OAuthEnc: []byte("garbage")},
-	})
-	defer tools.close()
+	servers := []store.McpServer{
+		{ID: 1, Name: "ok", URL: ts.URL, Enabled: true, TokenEnc: sealed},
+		{ID: 2, Name: "down", URL: ts.URL, Enabled: true},
+		{ID: 3, Name: "lost", URL: ts.URL, Enabled: true, OAuthEnc: []byte("garbage")},
+	}
 
 	want := []string{"down : Jeton refusé ou manquant, outils absents", "lost : connexion requise, outils absents"}
-	if !slices.Equal(tools.warnings, want) || len(tools.tools) != 1 {
-		t.Fatalf("tools=%+v warnings=%v", tools.tools, tools.warnings)
+	for turn := range 2 {
+		tools := s.openToolbox(context.Background(), servers)
+		if !slices.Equal(tools.warnings, want) || len(tools.tools) != 1 {
+			t.Fatalf("turn %d: tools=%+v warnings=%v", turn, tools.tools, tools.warnings)
+		}
 	}
 }
 
@@ -109,7 +112,6 @@ func TestToolboxLeavesBlockedToolsOut(t *testing.T) {
 	tools := s.openToolbox(context.Background(), []store.McpServer{
 		{Name: "sentinelle", URL: ts.URL, Enabled: true, TokenEnc: sealed, ToolModes: map[string]string{"get_kpis": "block"}},
 	})
-	defer tools.close()
 
 	if len(tools.tools) != 0 || !slices.Equal(tools.blocked, []string{"sentinelle__get_kpis"}) {
 		t.Fatalf("tools=%+v blocked=%v", tools.tools, tools.blocked)
@@ -124,10 +126,9 @@ func TestToolboxDoesNotCallAnOfferedToolBlocked(t *testing.T) {
 	s, sealed := toolboxServer(t)
 
 	tools := s.openToolbox(context.Background(), []store.McpServer{
-		{Name: "sentinelle", URL: ts.URL, Enabled: true, TokenEnc: sealed, ToolModes: map[string]string{"get_kpis": "block"}},
-		{Name: "sentinelle", URL: ts.URL, Enabled: true, TokenEnc: sealed, ToolModes: map[string]string{"get_kpis": "allow"}},
+		{ID: 1, Name: "sentinelle", URL: ts.URL, Enabled: true, TokenEnc: sealed, ToolModes: map[string]string{"get_kpis": "block"}},
+		{ID: 2, Name: "sentinelle", URL: ts.URL, Enabled: true, TokenEnc: sealed, ToolModes: map[string]string{"get_kpis": "allow"}},
 	})
-	defer tools.close()
 
 	if len(tools.tools) != 1 || len(tools.blocked) != 0 {
 		t.Fatalf("tools=%+v blocked=%v", tools.tools, tools.blocked)
@@ -140,10 +141,9 @@ func TestToolboxNamesASharedBlockedToolOnce(t *testing.T) {
 	blocked := map[string]string{"get_kpis": "block"}
 
 	tools := s.openToolbox(context.Background(), []store.McpServer{
-		{Name: "sentinelle", URL: ts.URL, Enabled: true, TokenEnc: sealed, ToolModes: blocked},
-		{Name: "sentinelle", URL: ts.URL, Enabled: true, TokenEnc: sealed, ToolModes: blocked},
+		{ID: 1, Name: "sentinelle", URL: ts.URL, Enabled: true, TokenEnc: sealed, ToolModes: blocked},
+		{ID: 2, Name: "sentinelle", URL: ts.URL, Enabled: true, TokenEnc: sealed, ToolModes: blocked},
 	})
-	defer tools.close()
 
 	if !slices.Equal(tools.blocked, []string{"sentinelle__get_kpis"}) {
 		t.Fatalf("blocked=%v", tools.blocked)
@@ -182,7 +182,6 @@ func askedTool(t *testing.T) (*Server, *toolbox, *scripted) {
 	ts := mcpServerWithToken(t)
 	s, sealed := toolboxServer(t)
 	tools := s.openToolbox(context.Background(), []store.McpServer{{Name: "sentinelle", URL: ts.URL, Enabled: true, TokenEnc: sealed}})
-	t.Cleanup(tools.close)
 	model := &scripted{results: []provider.ChatResult{
 		{ToolCalls: []provider.ToolCall{{ID: "c1", Name: "sentinelle__get_kpis", Arguments: `{}`}}},
 		{Output: "42"},
@@ -351,7 +350,6 @@ func TestAnswerRunsToolsThenAnswers(t *testing.T) {
 	tools := s.openToolbox(context.Background(), []store.McpServer{
 		{Name: "sentinelle", URL: ts.URL, Enabled: true, TokenEnc: sealed, ToolModes: map[string]string{"get_kpis": "allow"}},
 	})
-	defer tools.close()
 	ttft := int64(5)
 	model := &scripted{results: []provider.ChatResult{
 		{ToolCalls: []provider.ToolCall{{ID: "c1", Name: "sentinelle__get_kpis", Arguments: `{}`}}},

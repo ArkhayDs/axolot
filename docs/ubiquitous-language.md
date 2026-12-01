@@ -99,6 +99,12 @@ Vocabulaire commun du code, des docs et des échanges. Un mot présent ici a exa
 **Translations**: bridge (code).
 **Examples**: `cmd/axolot-bridge`, `ClaudeBridgeDialog.svelte`.
 
+### Session MCP
+
+**Definition**: lien ouvert par Axolot avec un serveur MCP, gardé d'une question du Chat à l'autre et rouvert quand le serveur l'a perdu.
+**Examples**: `internal/api/mcp_pool.go`, `mcp.Session`.
+**Not to be confused with**: Connexion (serveur de modèles).
+
 ### Direct
 
 **Definition**: suivi d'un Benchmark en cours sur l'Atlas : impulsions sur le chemin de la question, reste du graphe estompé, caméra qui peut suivre la question (Suivre), grille des réponses qui se remplit.
