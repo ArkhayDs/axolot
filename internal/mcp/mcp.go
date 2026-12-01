@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"syscall"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
@@ -118,6 +119,13 @@ func (s *Session) Call(ctx context.Context, name, arguments string) (string, err
 
 // ErrUnauthorized reports a server refusing the token, or asking for one.
 var ErrUnauthorized = errors.New("unauthorized")
+
+// Lost tells whether a call failed before reaching the server's tool: session gone, server down or token refused.
+// A new session may then retry it; a timeout mid-call is never lost, since the tool may have run.
+func Lost(err error) bool {
+	return errors.Is(err, sdk.ErrSessionMissing) || errors.Is(err, sdk.ErrConnectionClosed) ||
+		errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, ErrUnauthorized)
+}
 
 // ErrSignInOffered is a 401 naming the server's OAuth metadata: a browser sign-in could get a token.
 // shortcut: servers publishing their metadata only at the well-known URL, without the header, are missed; probe it if one shows up.

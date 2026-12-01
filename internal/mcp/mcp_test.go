@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -17,10 +18,17 @@ import (
 	"github.com/arkhayds/axolot/internal/mcp/mcptest"
 )
 
-// newServer serves get_kpis, read-only, which echoes its arguments, broken, which always fails, and mute, which fails with no text;
-// it answers 401 to requests without the bearer token "secret".
+// newServer serves newHandler, closed with the test.
 func newServer(t *testing.T) *httptest.Server {
 	t.Helper()
+	ts := httptest.NewServer(newHandler())
+	t.Cleanup(ts.Close)
+	return ts
+}
+
+// newHandler serves get_kpis, read-only, which echoes its arguments, broken, which always fails, and mute, which fails with no text;
+// it answers 401 to requests without the bearer token "secret". Each handler knows only its own sessions.
+func newHandler() http.HandlerFunc {
 	server := sdk.NewServer(&sdk.Implementation{Name: "test", Version: "1"}, nil)
 	server.AddTool(&sdk.Tool{
 		Name:        "get_kpis",
@@ -39,15 +47,13 @@ func newServer(t *testing.T) *httptest.Server {
 			return &sdk.CallToolResult{IsError: true, Content: []sdk.Content{}}, nil
 		})
 	handler := sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server { return server }, nil)
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer secret" {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
 		handler.ServeHTTP(w, r)
-	}))
-	t.Cleanup(ts.Close)
-	return ts
+	}
 }
 
 func TestListToolsWithTheBearerToken(t *testing.T) {
@@ -115,6 +121,84 @@ func TestCallReportsFailures(t *testing.T) {
 	} {
 		if _, err := session.Call(context.Background(), tc.tool, tc.arguments); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: err=%v", name, err)
+		}
+	}
+}
+
+// TestLostTellsWhenTheCallNeverReachedTheTool swaps the handler behind one address to restart or lock the server.
+func TestLostTellsWhenTheCallNeverReachedTheTool(t *testing.T) {
+	for name, tc := range map[string]struct {
+		change func(ts *httptest.Server, serve *atomic.Value)
+		tool   string
+		again  bool // checks a second call, made once the session is known dead
+		lost   bool
+	}{
+		"server restarted":     {func(_ *httptest.Server, serve *atomic.Value) { serve.Store(newHandler()) }, "get_kpis", false, true},
+		"session already dead": {func(_ *httptest.Server, serve *atomic.Value) { serve.Store(newHandler()) }, "get_kpis", true, true},
+		"server stopped":       {func(ts *httptest.Server, _ *atomic.Value) { ts.Close() }, "get_kpis", false, true},
+		"token refused": {func(_ *httptest.Server, serve *atomic.Value) {
+			serve.Store(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnauthorized) }))
+		}, "get_kpis", false, true},
+		"tool failure": {func(*httptest.Server, *atomic.Value) {}, "broken", false, false},
+		"unknown tool": {func(*httptest.Server, *atomic.Value) {}, "missing", false, false},
+	} {
+		var serve atomic.Value
+		serve.Store(newHandler())
+		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			serve.Load().(http.HandlerFunc)(w, r)
+		}))
+		session, err := Open(context.Background(), ts.URL, "secret")
+		if err != nil {
+			t.Fatal(err)
+		}
+		tc.change(ts, &serve)
+		if tc.again {
+			_, _ = session.Call(context.Background(), tc.tool, "")
+		}
+		_, err = session.Call(context.Background(), tc.tool, "")
+		if err == nil || Lost(err) != tc.lost {
+			t.Errorf("%s: lost=%v err=%v", name, Lost(err), err)
+		}
+		session.Close()
+		ts.Close()
+	}
+}
+
+func TestOneSessionCarriesConcurrentCalls(t *testing.T) {
+	var arrived atomic.Int32
+	met := make(chan struct{})
+	server := sdk.NewServer(&sdk.Implementation{Name: "test", Version: "1"}, nil)
+	server.AddTool(&sdk.Tool{Name: "meet", InputSchema: json.RawMessage(`{"type":"object"}`)},
+		func(ctx context.Context, _ *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
+			if arrived.Add(1) == 2 {
+				close(met)
+			}
+			select {
+			case <-met:
+				return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: "met"}}}, nil
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(5 * time.Second):
+				return &sdk.CallToolResult{IsError: true, Content: []sdk.Content{&sdk.TextContent{Text: "alone"}}}, nil
+			}
+		})
+	ts := httptest.NewServer(sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server { return server }, nil))
+	t.Cleanup(ts.Close)
+	session, err := Open(context.Background(), ts.URL, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { session.Close() })
+	errs := make(chan error, 2)
+	for range 2 {
+		go func() {
+			_, err := session.Call(context.Background(), "meet", "")
+			errs <- err
+		}()
+	}
+	for range 2 {
+		if err := <-errs; err != nil {
+			t.Fatal(err)
 		}
 	}
 }
