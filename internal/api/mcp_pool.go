@@ -3,6 +3,8 @@ package api
 import (
 	"context"
 	"log/slog"
+	"maps"
+	"slices"
 	"sync"
 	"time"
 
@@ -85,6 +87,31 @@ func (p *mcpPool) forget(id int64) {
 	defer e.mu.Unlock()
 	closeLater(e.session)
 	e.openedMcp, e.retryAt = openedMcp{}, time.Time{}
+}
+
+// closeAll ends every session at once as Axolot stops, giving up when ctx ends.
+func (p *mcpPool) closeAll(ctx context.Context) {
+	p.mu.Lock()
+	entries := slices.Collect(maps.Values(p.entries))
+	p.mu.Unlock()
+	var wg sync.WaitGroup
+	for _, e := range entries {
+		wg.Go(func() {
+			e.mu.Lock()
+			defer e.mu.Unlock()
+			if e.session != nil {
+				e.session.Close()
+			}
+			e.openedMcp, e.retryAt = openedMcp{}, time.Time{}
+		})
+	}
+	done := make(chan struct{})
+	go func() { wg.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-ctx.Done():
+		slog.Warn("mcp sessions still closing at shutdown", "err", ctx.Err())
+	}
 }
 
 // closeLater closes a dropped session once the calls still running on it can have ended.

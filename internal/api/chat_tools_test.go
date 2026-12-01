@@ -29,6 +29,7 @@ func toolboxServer(t *testing.T) (*Server, []byte) {
 	}
 	s := &Server{cfg: Config{Box: box}, oauthSources: map[int64]*oauthSource{}}
 	s.mcpSessions.open = s.openMcp
+	t.Cleanup(func() { s.mcpSessions.closeAll(context.Background()) })
 	return s, sealed
 }
 
