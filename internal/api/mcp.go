@@ -63,12 +63,14 @@ func (s *Server) listMcpServers(w http.ResponseWriter, r *http.Request) {
 }
 
 // probeMcpServer asks one server for its tools; the panel calls it per row, so a slow server delays only its own row.
+// The Chat then reopens the server, so it sees the tools the panel shows.
 func (s *Server) probeMcpServer(w http.ResponseWriter, r *http.Request) {
 	m, ok := s.mcpServerByID(w, r)
 	if !ok {
 		return
 	}
 	writeJSON(w, http.StatusOK, s.probeMcp(r.Context(), m))
+	s.mcpSessions.forget(m.ID)
 }
 
 // mcpServerByID reads the {id} path value and loads its server, answering the error itself.
@@ -220,6 +222,7 @@ func (s *Server) setMcpServerEnabled(w http.ResponseWriter, r *http.Request) {
 		internalError(w, r, err)
 		return
 	}
+	s.mcpSessions.forget(id)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -253,7 +256,7 @@ func (s *Server) setMcpToolMode(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// deleteMcpServer removes a server and forgets its sign-in.
+// deleteMcpServer removes a server and forgets its sign-in and session.
 func (s *Server) deleteMcpServer(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r, "id")
 	if !ok {
@@ -271,5 +274,6 @@ func (s *Server) deleteMcpServer(w http.ResponseWriter, r *http.Request) {
 	s.oauthMu.Lock()
 	delete(s.oauthSources, id)
 	s.oauthMu.Unlock()
+	s.mcpSessions.forget(id)
 	w.WriteHeader(http.StatusNoContent)
 }
