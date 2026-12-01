@@ -42,11 +42,16 @@ func (s *Server) loginMcpServer(w http.ResponseWriter, r *http.Request) {
 	}
 	pageURL, err := s.beginLogin(m.URL, "http://"+r.Host+"/api/mcp/callback", func(ctx context.Context, creds *mcp.Creds) error {
 		s.oauthMu.Lock()
-		defer s.oauthMu.Unlock()
-		if err := s.saveOAuth(ctx, m.ID, *creds); err != nil {
+		err := s.saveOAuth(ctx, m.ID, *creds)
+		if err == nil {
+			s.oauthSources[m.ID] = newOAuthSource(*creds)
+		}
+		s.oauthMu.Unlock()
+		if err != nil {
 			return err
 		}
-		s.oauthSources[m.ID] = newOAuthSource(*creds)
+		// After the unlock: a turn opening this server holds its pool entry while it waits for oauthMu.
+		s.mcpSessions.forget(m.ID)
 		slog.Info("mcp signed in", "server", m.Name, "client", creds.Config.ClientID)
 		return nil
 	})

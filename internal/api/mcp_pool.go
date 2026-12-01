@@ -59,10 +59,7 @@ func (p *mcpPool) session(ctx context.Context, m store.McpServer, lost *mcp.Sess
 	if (e.session != nil && e.session != lost) || (e.err != nil && time.Now().Before(e.retryAt)) {
 		return e.openedMcp
 	}
-	if old := e.session; old != nil {
-		// Closed later, so the calls still running on it can end.
-		time.AfterFunc(toolTimeout, func() { old.Close() })
-	}
+	closeLater(e.session)
 	opened := p.open(ctx, m)
 	switch {
 	case opened.err == nil:
@@ -73,6 +70,28 @@ func (p *mcpPool) session(ctx context.Context, m store.McpServer, lost *mcp.Sess
 		e.openedMcp = openedMcp{}
 	}
 	return opened
+}
+
+// forget drops a server's session or failure, so the next turn opens it with its saved settings and current tools.
+// The entry stays: a turn opening it meanwhile stores its session there, where a later forget still finds it.
+func (p *mcpPool) forget(id int64) {
+	p.mu.Lock()
+	e := p.entries[id]
+	p.mu.Unlock()
+	if e == nil {
+		return
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	closeLater(e.session)
+	e.openedMcp, e.retryAt = openedMcp{}, time.Time{}
+}
+
+// closeLater closes a dropped session once the calls still running on it can have ended.
+func closeLater(session *mcp.Session) {
+	if session != nil {
+		time.AfterFunc(toolTimeout, func() { session.Close() })
+	}
 }
 
 // call runs a server's tool; a call that never reached the tool reopens the session and runs once more.

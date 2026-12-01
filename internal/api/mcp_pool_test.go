@@ -121,6 +121,35 @@ func TestPoolDoesNotRetryACallThatReachedTheServer(t *testing.T) {
 	}
 }
 
+func TestPoolReopensAForgottenServer(t *testing.T) {
+	ts := mcpServerWithToken(t)
+	s, sealed := toolboxServer(t)
+	opens := countOpens(s)
+	m := store.McpServer{ID: 1, Name: "sentinelle", URL: ts.URL, Enabled: true, TokenEnc: sealed}
+	first := s.mcpSessions.session(context.Background(), m, nil).session
+
+	s.mcpSessions.forget(m.ID)
+	if again := s.mcpSessions.session(context.Background(), m, nil).session; again == nil || again == first || opens.Load() != 2 {
+		t.Fatalf("session=%v opens=%d", again, opens.Load())
+	}
+}
+
+func TestPoolRetriesAForgottenFailureAtOnce(t *testing.T) {
+	opens := 0
+	p := &mcpPool{open: func(context.Context, store.McpServer) openedMcp {
+		opens++
+		return openedMcp{err: errors.New("down")}
+	}}
+	m := store.McpServer{ID: 1}
+	p.session(context.Background(), m, nil)
+
+	p.forget(m.ID)
+	p.forget(2)
+	if p.session(context.Background(), m, nil); opens != 2 {
+		t.Fatalf("not retried after forget, opens=%d", opens)
+	}
+}
+
 func TestPoolLeavesAStoppedServerOut(t *testing.T) {
 	ts := mcpServerWithToken(t)
 	s, sealed := toolboxServer(t)
