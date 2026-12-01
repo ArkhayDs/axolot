@@ -163,7 +163,6 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 	defer stop()
 	tools := s.openToolbox(ctx, servers)
 	tools.clock = clock
-	defer tools.close()
 	for _, warning := range tools.warnings {
 		send(map[string]any{"type": "notice", "text": warning})
 	}

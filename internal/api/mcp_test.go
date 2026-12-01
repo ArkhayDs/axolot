@@ -36,24 +36,30 @@ func TestValidateMcpServer(t *testing.T) {
 	}
 }
 
-// mcpServerWithToken serves one tool, answering "kpis", to requests carrying the bearer token "secret".
+// mcpServerWithToken serves mcpHandlerWithToken, closed with the test.
 func mcpServerWithToken(t *testing.T) *httptest.Server {
 	t.Helper()
+	ts := httptest.NewServer(mcpHandlerWithToken())
+	t.Cleanup(ts.Close)
+	return ts
+}
+
+// mcpHandlerWithToken serves one tool, answering "kpis", to requests carrying the bearer token "secret".
+// Each handler knows only its own sessions: a new one behind the same address is a restarted server.
+func mcpHandlerWithToken() http.HandlerFunc {
 	server := sdk.NewServer(&sdk.Implementation{Name: "test", Version: "1"}, nil)
 	server.AddTool(&sdk.Tool{Name: "get_kpis", Description: "KPIs", InputSchema: json.RawMessage(`{"type":"object"}`)},
 		func(context.Context, *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
 			return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: "kpis"}}}, nil
 		})
 	handler := sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server { return server }, nil)
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer secret" {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
 		handler.ServeHTTP(w, r)
-	}))
-	t.Cleanup(ts.Close)
-	return ts
+	}
 }
 
 func TestProbeMcpOpensTheSealedToken(t *testing.T) {

@@ -13,7 +13,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/arkhayds/axolot/internal/mcp"
 	"github.com/arkhayds/axolot/internal/provider"
 	"github.com/arkhayds/axolot/internal/store"
 )
@@ -126,7 +125,7 @@ func refusesTools(err error) bool {
 func (t *toolbox) run(ctx context.Context, call provider.ToolCall, send func(map[string]any)) provider.Message {
 	send(map[string]any{"type": "tool_call", "name": call.Name, "arguments": call.Arguments})
 	var err error
-	if route := t.routes[call.Name]; route.ask && !t.approvals.allowed(route.server, route.name) {
+	if route := t.routes[call.Name]; route.ask && !t.approvals.allowed(route.server.ID, route.name) {
 		err = t.approve(ctx, route, send)
 	}
 	start := time.Now()
@@ -151,7 +150,7 @@ func (t *toolbox) approve(ctx context.Context, route toolRoute, send func(map[st
 	start := time.Now()
 	resume := t.clock.pause()
 	waitCtx, cancel := context.WithTimeout(ctx, t.approvalMax)
-	allow, err := t.approvals.wait(waitCtx, route.server, route.name, func(id string) { send(map[string]any{"type": "approval", "id": id}) })
+	allow, err := t.approvals.wait(waitCtx, route.server.ID, route.name, func(id string) { send(map[string]any{"type": "approval", "id": id}) })
 	cancel()
 	resume()
 	t.waited += time.Since(start)
@@ -299,11 +298,11 @@ func cutToolResult(text string) string {
 }
 
 // toolbox is what one chat turn may call: the enabled servers' tools not blocked, named by offeredName,
-// each routed to its server's open session.
+// each routed to its server's session in pool.
 type toolbox struct {
-	tools    []provider.Tool
-	routes   map[string]toolRoute
-	sessions []*mcp.Session
+	tools  []provider.Tool
+	routes map[string]toolRoute
+	pool   *mcpPool
 	// blocked are the offered names of the tools the user blocked, told to the model.
 	blocked []string
 	// warnings name the servers whose tools are missing, for the reader of the answer.
@@ -316,33 +315,24 @@ type toolbox struct {
 	approvalMax time.Duration
 }
 
-// toolRoute is the session running an offered tool, its server's id, the name its server knows it by, and whether the user must allow each call.
+// toolRoute is the server running an offered tool, the name its server knows it by, and whether the user must allow each call.
 type toolRoute struct {
-	session *mcp.Session
-	server  int64
-	name    string
-	ask     bool
+	server store.McpServer
+	name   string
+	ask    bool
 }
 
-// openedMcp is one server's session and tools, or why it could not be opened.
-type openedMcp struct {
-	session *mcp.Session
-	tools   []mcp.Tool
-	err     error
-}
-
-// openToolbox connects to every enabled server at once; a server that fails leaves a warning, the others still serve.
-// shortcut: a sign-in token expiring during the turn makes the next calls fail, returned to the model; refresh per call if turns outgrow the hour.
+// openToolbox gets every enabled server's session at once; a server that fails leaves a warning, the others still serve.
 func (s *Server) openToolbox(ctx context.Context, servers []store.McpServer) *toolbox {
 	opened := make([]openedMcp, len(servers))
 	var wg sync.WaitGroup
 	for i, m := range servers {
 		if m.Enabled {
-			wg.Go(func() { opened[i] = s.openMcp(ctx, m) })
+			wg.Go(func() { opened[i] = s.mcpSessions.session(ctx, m, nil) })
 		}
 	}
 	wg.Wait()
-	box := &toolbox{tools: []provider.Tool{}, routes: map[string]toolRoute{}, approvals: &s.approvals, approvalMax: approvalTimeout}
+	box := &toolbox{tools: []provider.Tool{}, routes: map[string]toolRoute{}, pool: &s.mcpSessions, approvals: &s.approvals, approvalMax: approvalTimeout}
 	for i, m := range servers {
 		o := opened[i]
 		switch {
@@ -357,7 +347,6 @@ func (s *Server) openToolbox(ctx context.Context, servers []store.McpServer) *to
 			slog.Warn("mcp server left out of the chat", "server", m.Name, "err", o.err)
 			continue
 		}
-		box.sessions = append(box.sessions, o.session)
 		for _, tool := range o.tools {
 			mode := toolMode(m, tool)
 			offered := offeredName(m.Name, tool.Name)
@@ -369,7 +358,7 @@ func (s *Server) openToolbox(ctx context.Context, servers []store.McpServer) *to
 				slog.Warn("mcp tool left out, its offered name is taken", "server", m.Name, "tool", tool.Name, "offered", offered)
 				continue
 			}
-			box.routes[offered] = toolRoute{session: o.session, server: m.ID, name: tool.Name, ask: mode == "ask"}
+			box.routes[offered] = toolRoute{server: m, name: tool.Name, ask: mode == "ask"}
 			tool.Name = offered
 			box.tools = append(box.tools, tool.Tool)
 		}
@@ -391,26 +380,6 @@ func offeredName(server, tool string) string {
 	return name[:min(len(name), 64)]
 }
 
-// openMcp connects to one server and lists its tools within the probe timeout; the session outlives that timeout.
-func (s *Server) openMcp(ctx context.Context, m store.McpServer) openedMcp {
-	token, err := s.mcpToken(ctx, m)
-	if err != nil {
-		return openedMcp{err: err}
-	}
-	ctx, cancel := context.WithTimeout(ctx, mcpProbeTimeout)
-	defer cancel()
-	session, err := mcp.Open(ctx, m.URL, token)
-	if err != nil {
-		return openedMcp{err: err}
-	}
-	tools, err := session.Tools(ctx)
-	if err != nil {
-		session.Close()
-		return openedMcp{err: err}
-	}
-	return openedMcp{session: session, tools: tools}
-}
-
 // call runs an offered tool on its server; an unknown name is the model's mistake, returned to it as an error.
 // @param arguments - JSON object written by the model
 func (t *toolbox) call(ctx context.Context, name, arguments string) (string, error) {
@@ -418,7 +387,7 @@ func (t *toolbox) call(ctx context.Context, name, arguments string) (string, err
 	if !ok {
 		return "", fmt.Errorf("unknown tool %q", name)
 	}
-	return route.session.Call(ctx, route.name, arguments)
+	return t.pool.call(ctx, route.server, route.name, arguments)
 }
 
 // tellBlocked adds the blocked tools to the system instruction, so the model says the user blocked one instead of claiming it does not exist.
@@ -435,11 +404,4 @@ func (t *toolbox) tellBlocked(messages []provider.Message) []provider.Message {
 		return messages
 	}
 	return append([]provider.Message{{Role: "system", Content: notice}}, messages...)
-}
-
-// close ends every session of the turn.
-func (t *toolbox) close() {
-	for _, session := range t.sessions {
-		session.Close()
-	}
 }

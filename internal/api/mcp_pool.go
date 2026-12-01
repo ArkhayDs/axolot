@@ -1,0 +1,114 @@
+package api
+
+import (
+	"context"
+	"log/slog"
+	"sync"
+	"time"
+
+	"github.com/arkhayds/axolot/internal/mcp"
+	"github.com/arkhayds/axolot/internal/store"
+)
+
+// mcpRetryDelay leaves a server that failed to open out of the chat, so each question does not wait on it again.
+const mcpRetryDelay = 2 * time.Minute
+
+// mcpPool keeps one MCP session per server id, opened by the first chat turn needing it and kept between questions.
+type mcpPool struct {
+	open    func(context.Context, store.McpServer) openedMcp
+	mu      sync.Mutex
+	entries map[int64]*pooledMcp
+}
+
+// pooledMcp is one server's open session, or its last failure until retryAt; mu makes concurrent turns share one opening.
+type pooledMcp struct {
+	mu sync.Mutex
+	openedMcp
+	retryAt time.Time
+}
+
+// openedMcp is one server's session and tools, or why it could not be opened.
+type openedMcp struct {
+	session *mcp.Session
+	tools   []mcp.Tool
+	err     error
+}
+
+// entry returns the server's slot, empty on first use.
+func (p *mcpPool) entry(id int64) *pooledMcp {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.entries == nil {
+		p.entries = map[int64]*pooledMcp{}
+	}
+	e, ok := p.entries[id]
+	if !ok {
+		e = &pooledMcp{}
+		p.entries[id] = e
+	}
+	return e
+}
+
+// session returns the server's session and tools, opening them when none is open and no failure is recent.
+// A failure caused by ctx ending is not kept: the server did nothing wrong.
+// @param lost - session a call just found dead, replaced unless another turn already did; nil for none
+func (p *mcpPool) session(ctx context.Context, m store.McpServer, lost *mcp.Session) openedMcp {
+	e := p.entry(m.ID)
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if (e.session != nil && e.session != lost) || (e.err != nil && time.Now().Before(e.retryAt)) {
+		return e.openedMcp
+	}
+	if old := e.session; old != nil {
+		// Closed later, so the calls still running on it can end.
+		time.AfterFunc(toolTimeout, func() { old.Close() })
+	}
+	opened := p.open(ctx, m)
+	switch {
+	case opened.err == nil:
+		e.openedMcp, e.retryAt = opened, time.Time{}
+	case ctx.Err() == nil:
+		e.openedMcp, e.retryAt = opened, time.Now().Add(mcpRetryDelay)
+	default:
+		e.openedMcp = openedMcp{}
+	}
+	return opened
+}
+
+// call runs a server's tool; a call that never reached the tool reopens the session and runs once more.
+// @param arguments - JSON object written by the model
+func (p *mcpPool) call(ctx context.Context, m store.McpServer, tool, arguments string) (string, error) {
+	opened := p.session(ctx, m, nil)
+	if opened.err != nil {
+		return "", opened.err
+	}
+	text, err := opened.session.Call(ctx, tool, arguments)
+	if !mcp.Lost(err) {
+		return text, err
+	}
+	slog.Info("mcp session lost, reopening", "server", m.Name, "err", err)
+	if opened = p.session(ctx, m, opened.session); opened.err != nil {
+		return "", opened.err
+	}
+	return opened.session.Call(ctx, tool, arguments)
+}
+
+// openMcp connects to one server and lists its tools within the probe timeout; the session outlives that timeout.
+func (s *Server) openMcp(ctx context.Context, m store.McpServer) openedMcp {
+	token, err := s.mcpToken(ctx, m)
+	if err != nil {
+		return openedMcp{err: err}
+	}
+	ctx, cancel := context.WithTimeout(ctx, mcpProbeTimeout)
+	defer cancel()
+	session, err := mcp.Open(ctx, m.URL, token)
+	if err != nil {
+		return openedMcp{err: err}
+	}
+	tools, err := session.Tools(ctx)
+	if err != nil {
+		session.Close()
+		return openedMcp{err: err}
+	}
+	return openedMcp{session: session, tools: tools}
+}

@@ -55,11 +55,13 @@ type Server struct {
 	logins       map[string]*mcpLogin
 	oauthSources map[int64]*oauthSource
 	approvals    approvals
+	mcpSessions  mcpPool
 }
 
 // New wires the routes.
 func New(cfg Config) http.Handler {
 	s := &Server{cfg: cfg, hub: newHub(), pulls: map[string]pullState{}, logins: map[string]*mcpLogin{}, oauthSources: map[int64]*oauthSource{}}
+	s.mcpSessions.open = s.openMcp
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/status", s.status)
 	mux.HandleFunc("GET /api/events", s.events)
