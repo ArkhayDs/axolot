@@ -247,6 +247,19 @@ func TestPoolCloseEndsEverySession(t *testing.T) {
 	}
 }
 
+func TestPoolCloseEndsDroppedSessions(t *testing.T) {
+	ts := mcpServerWithToken(t)
+	s, sealed := toolboxServer(t)
+	m := store.McpServer{ID: 1, Name: "sentinelle", URL: ts.URL, Enabled: true, TokenEnc: sealed}
+	dropped := s.mcpSessions.session(context.Background(), m, nil).session
+	s.mcpSessions.forget(m.ID, false)
+
+	s.mcpSessions.closeAll(context.Background())
+	for !dropped.Gone() {
+		time.Sleep(time.Millisecond)
+	}
+}
+
 func TestPoolCloseGivesUpWhenStopTimeEnds(t *testing.T) {
 	p := &mcpPool{}
 	stuck := p.entry(1)
