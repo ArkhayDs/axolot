@@ -229,6 +229,9 @@ func generate(ctx context.Context, c cases.Case, item cases.Item, target Target,
 		delta.Text = text
 		deps.Emit(delta)
 	})
+	if versioner, ok := p.(provider.Versioner); ok {
+		result.ModelVersion = versioner.Version(ctx, target.Model)
+	}
 	return result, hits, err
 }
 

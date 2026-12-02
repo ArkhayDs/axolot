@@ -46,7 +46,11 @@ func (f fakeModel) Chat(_ context.Context, req provider.ChatRequest, onDelta fun
 		return provider.ChatResult{TotalMs: 1}, context.DeadlineExceeded
 	}
 	onDelta("bonjour")
-	return provider.ChatResult{Output: "bonjour", TotalMs: 5, DefaultTemperature: req.Model == "m2", ModelVersion: req.Model + "-v1"}, nil
+	return provider.ChatResult{Output: "bonjour", TotalMs: 5, DefaultTemperature: req.Model == "m2"}, nil
+}
+
+func (f fakeModel) Version(_ context.Context, model string) string {
+	return model + "-v1"
 }
 
 func TestRunFlagsEverySubscriptionAnswer(t *testing.T) {
@@ -168,7 +172,7 @@ func TestRunGradesTimeoutAsAFailedAnswer(t *testing.T) {
 		t.Fatal(err)
 	}
 	run := results.runs[0]
-	if run.Error != "" || run.Score != 0 || run.TotalMs != itemTimeout.Milliseconds() || !strings.Contains(string(run.Checks), `"name":"timeout","passed":false`) {
+	if run.Error != "" || run.Score != 0 || run.TotalMs != itemTimeout.Milliseconds() || run.ModelVersion != "slow-v1" || !strings.Contains(string(run.Checks), `"name":"timeout","passed":false`) {
 		t.Fatalf("timed out run: %+v, checks %s", run, run.Checks)
 	}
 }
