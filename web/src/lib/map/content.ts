@@ -72,8 +72,9 @@ export function rankOnQuestions(items: ItemIndex, models: string[], machine: str
             p50_net_total_ms: null,
             p95_total_ms: null,
             p50_tok_per_sec: null,
-            // shortcut: MapItem does not carry the flag, add it to MapItems if this ranking needs the marker.
+            // shortcut: MapItem does not carry the flags, add them to MapItems if this ranking needs the markers.
             default_temperature: false,
+            versions: 0,
           };
     return { key: model, label: model, cell: figures };
   });

@@ -2,7 +2,7 @@
   import Icon from './Icon.svelte';
   import ModelName from './ModelName.svelte';
   import type { Run } from '../lib/api';
-  import { DEFAULT_TEMPERATURE_HINT, UNMEASURED_HINT, checkDetail, checkLabel, duration, number, score } from '../lib/format';
+  import { DEFAULT_TEMPERATURE_HINT, UNMEASURED_HINT, checkDetail, checkLabel, duration, modelVersion, number, score } from '../lib/format';
 
   let { run, color, answers, average }: { run: Run; color: string; answers: number; average: number | null } = $props();
 </script>
@@ -10,6 +10,7 @@
 <article class="run">
   <ModelName name={run.label} {color} />
   <p class="cumul">{answers} {answers > 1 ? 'réponses' : 'réponse'}{#if average !== null}, moyenne {score(average)}/100{/if}. Dernière réponse :</p>
+  {#if run.model_version}<p class="muted" title={run.model_version}>Version {modelVersion(run.model_version)}</p>{/if}
   {#if run.error}
     <p class="muted" title={UNMEASURED_HINT}>Non mesurée</p>
     <pre class="output">{run.error}</pre>

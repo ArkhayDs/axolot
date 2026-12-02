@@ -156,6 +156,8 @@ export interface Run {
   retrieved: Hit[] | null;
   retrieval_hit: boolean | null;
   default_temperature: boolean;
+  // Exact build that answered, '' when unknown.
+  model_version: string;
 }
 
 export interface CaseAnswer extends Run {
@@ -183,6 +185,8 @@ export interface ModelStats {
   retrieval_hits: number;
   retrieval_total: number;
   default_temperature: boolean;
+  // Known model versions behind the measured answers: above 1, the figures mix builds.
+  versions: number;
   // Of the label, '' when unknown.
   connection_type: ConnectionType;
 }

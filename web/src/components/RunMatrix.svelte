@@ -1,7 +1,7 @@
 <script lang="ts">
   import ModelName from './ModelName.svelte';
   import type { Case, Run } from '../lib/api';
-  import { DEFAULT_TEMPERATURE_HINT, score } from '../lib/format';
+  import { DEFAULT_TEMPERATURE_HINT, modelVersion, score } from '../lib/format';
 
   let {
     cases,
@@ -34,7 +34,9 @@
   function cellTitle(itemId: string, model: string, run: Run | undefined): string {
     if (!run) return `${itemId}, ${model} : pas de réponse`;
     const result = `${itemId}, ${model} : ${run.error ? 'non mesurée' :`${score(run.score)}/100`}`;
-    return run.default_temperature ? `${result}, température par défaut du modèle` : result;
+    const temperature = run.default_temperature ? ', température par défaut du modèle' : '';
+    const version = run.model_version ? `, version ${modelVersion(run.model_version)}` : '';
+    return result + temperature + version;
   }
 </script>
 

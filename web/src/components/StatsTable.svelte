@@ -1,7 +1,7 @@
 <script lang="ts">
   import ModelName from './ModelName.svelte';
   import type { ModelStats } from '../lib/api';
-  import { GROSS_HINT, NET_HINT, UNMEASURED_HINT, categoryLabel, duration, modelMs, number, score, seriesColor } from '../lib/format';
+  import { GROSS_HINT, NET_HINT, UNMEASURED_HINT, categoryLabel, duration, modelMs, number, score, seriesColor, versionsHint } from '../lib/format';
 
   let { stats, models, showQuestions = false }: { stats: ModelStats[]; models: string[]; showQuestions?: boolean } = $props();
 
@@ -33,7 +33,10 @@
       {#each rows as stat (stat.category + stat.provider + stat.model)}
         <tr>
           <td>{categoryLabel(stat.category)}</td>
-          <td><ModelName name={stat.model} color={seriesColor(stat.model, models)} /></td>
+          <td>
+            <ModelName name={stat.model} color={seriesColor(stat.model, models)} />
+            {#if stat.versions > 1}<span class="mixed-versions" role="img" title={versionsHint(stat.versions)} aria-label={versionsHint(stat.versions)}>{stat.versions} versions</span>{/if}
+          </td>
           <td class="num">{stat.runs}</td>
           {#if showQuestions}<td class="num">{stat.questions}</td>{/if}
           <td class="num">{stat.errors}</td>

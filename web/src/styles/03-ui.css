@@ -293,7 +293,8 @@ select.input {
   border-radius: 50%;
 }
 
-.default-temp {
+.default-temp,
+.mixed-versions {
   color: var(--warning);
   font-family: var(--mono);
   font-size: var(--text-sm);
