@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
@@ -16,6 +17,9 @@ const ollamaNumCtx = 8192
 
 // ContextWindow is the tokens a model can read and write in one generation; callers size what they send from it.
 const ContextWindow = ollamaNumCtx
+
+// digestTimeout keeps a stuck server from holding an answer already received.
+const digestTimeout = 5 * time.Second
 
 // Ollama calls a local or remote Ollama server.
 type Ollama struct {
@@ -46,12 +50,37 @@ type ollamaToolCall struct {
 }
 
 // Chat streams a generation with thinking off; models rejecting the option are retried without it.
+// The installed digest is looked up once the answer is timed.
 func (o *Ollama) Chat(ctx context.Context, req ChatRequest, onDelta func(string)) (ChatResult, error) {
 	result, err := o.chat(ctx, req, onDelta, true)
 	if err != nil && strings.Contains(err.Error(), "does not support thinking") {
-		return o.chat(ctx, req, onDelta, false)
+		result, err = o.chat(ctx, req, onDelta, false)
 	}
+	result.ModelVersion = o.digest(ctx, req.Model)
 	return result, err
+}
+
+// digest returns the installed build of model, empty when the server cannot tell: the answer is kept without it.
+// @param model - requested name, a bare name standing for its ":latest" tag
+func (o *Ollama) digest(ctx context.Context, model string) string {
+	ctx, cancel := context.WithTimeout(ctx, digestTimeout)
+	defer cancel()
+	var out struct {
+		Models []struct {
+			Name   string `json:"name"`
+			Digest string `json:"digest"`
+		} `json:"models"`
+	}
+	if err := getJSON(ctx, o.BaseURL+"/api/tags", "", &out); err != nil {
+		slog.Warn("model digest lookup failed", "model", model, "err", err)
+		return ""
+	}
+	for _, m := range out.Models {
+		if m.Name == model || m.Name == model+":latest" {
+			return m.Digest
+		}
+	}
+	return ""
 }
 
 // chat runs one /api/chat call.
