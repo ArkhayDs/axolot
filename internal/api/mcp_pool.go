@@ -53,12 +53,12 @@ func (p *mcpPool) entry(id int64) *pooledMcp {
 
 // session returns the server's session and tools, opening them when none is open and no failure is recent.
 // A failure caused by ctx ending is not kept: the server did nothing wrong.
-// @param lost - session a call just found dead, replaced unless another turn already did; nil for none
+// @param lost - session a call just found unknown to the server, replaced unless another turn already did; nil for none
 func (p *mcpPool) session(ctx context.Context, m store.McpServer, lost *mcp.Session) openedMcp {
 	e := p.entry(m.ID)
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if (e.session != nil && e.session != lost) || (e.err != nil && time.Now().Before(e.retryAt)) {
+	if (e.session != nil && e.session != lost && !e.session.Gone()) || (e.err != nil && time.Now().Before(e.retryAt)) {
 		return e.openedMcp
 	}
 	closeLater(e.session)

@@ -43,6 +43,7 @@ type Tool struct {
 // Session is an open connection to one server; the caller closes it.
 type Session struct {
 	session *sdk.ClientSession
+	gone    chan struct{}
 }
 
 // Open connects to a server in request-response mode: no standing SSE stream, no reconnect.
@@ -59,12 +60,27 @@ func Open(ctx context.Context, endpoint, token string) (*Session, error) {
 	if err != nil {
 		return nil, fmt.Errorf("connect %s: %w", endpoint, err)
 	}
-	return &Session{session: session}, nil
+	s := &Session{session: session, gone: make(chan struct{})}
+	go func() {
+		session.Wait()
+		close(s.gone)
+	}()
+	return s, nil
 }
 
 // Close ends the session.
 func (s *Session) Close() error {
 	return s.session.Close()
+}
+
+// Gone tells whether the connection has ended, closed by either side.
+func (s *Session) Gone() bool {
+	select {
+	case <-s.gone:
+		return true
+	default:
+		return false
+	}
 }
 
 // Tools lists the server's tools.
@@ -100,8 +116,12 @@ func (s *Session) Call(ctx context.Context, name, arguments string) (string, err
 	if args == nil {
 		args = map[string]any{}
 	}
+	gone := s.Gone()
 	result, err := s.session.CallTool(ctx, &sdk.CallToolParams{Name: name, Arguments: args})
 	if err != nil {
+		if gone && errors.Is(err, sdk.ErrConnectionClosed) {
+			err = fmt.Errorf("%w: %w", errNotSent, err)
+		}
 		return "", fmt.Errorf("call %s: %w", name, err)
 	}
 	var texts []string
@@ -120,14 +140,16 @@ func (s *Session) Call(ctx context.Context, name, arguments string) (string, err
 // ErrUnauthorized reports a server refusing the token, or asking for one.
 var ErrUnauthorized = errors.New("unauthorized")
 
-// Lost tells whether a call failed before reaching the server's tool: session gone, server down or token refused.
-// A new session may then retry it; a timeout mid-call is never lost, since the tool may have run.
-// shortcut: a call in flight when another call on the same session finds it gone is reported lost, so two chats using
-// one server during its restart may run a write twice; retry only read-only tools if that ever shows up.
+// Lost tells whether a call failed before reaching the server's tool: session unknown to the server or ended before
+// the call, server down or token refused. A new session may then retry it. A connection cut or a timeout mid-call is
+// never lost, since the tool may have run.
 func Lost(err error) bool {
-	return errors.Is(err, sdk.ErrSessionMissing) || errors.Is(err, sdk.ErrConnectionClosed) ||
+	return errors.Is(err, sdk.ErrSessionMissing) || errors.Is(err, errNotSent) ||
 		errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, ErrUnauthorized)
 }
+
+// errNotSent marks a call made on a session already ended, which never left Axolot.
+var errNotSent = errors.New("session ended before the call")
 
 // ErrSignInOffered is a 401 naming the server's OAuth metadata: a browser sign-in could get a token.
 // shortcut: servers publishing their metadata only at the well-known URL, without the header, are missed; probe it if one shows up.
