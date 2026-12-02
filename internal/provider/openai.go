@@ -23,6 +23,7 @@ type OpenAI struct {
 
 // openAIChunk is one SSE event of /chat/completions.
 type openAIChunk struct {
+	Model   string `json:"model"`
 	Choices []struct {
 		Delta struct {
 			Content   string `json:"content"`
@@ -111,6 +112,7 @@ func (o *OpenAI) chat(ctx context.Context, req ChatRequest, onDelta func(string)
 		if err := json.Unmarshal(payload, &chunk); err != nil {
 			return fmt.Errorf("decode chat chunk: %w", err)
 		}
+		result.ModelVersion = cmp.Or(chunk.Model, result.ModelVersion)
 		if len(chunk.Choices) > 0 {
 			delta := chunk.Choices[0].Delta
 			if delta.Content != "" || len(delta.ToolCalls) > 0 {
