@@ -21,6 +21,11 @@ const ContextWindow = ollamaNumCtx
 // digestTimeout keeps a stuck server from holding an answer already received.
 const digestTimeout = 5 * time.Second
 
+// Versioner is implemented by servers whose answers do not name the exact build, to be asked once an answer is timed.
+type Versioner interface {
+	Version(ctx context.Context, model string) string
+}
+
 // Ollama calls a local or remote Ollama server.
 type Ollama struct {
 	BaseURL string
@@ -50,20 +55,19 @@ type ollamaToolCall struct {
 }
 
 // Chat streams a generation with thinking off; models rejecting the option are retried without it.
-// The installed digest is looked up once the answer is timed.
 func (o *Ollama) Chat(ctx context.Context, req ChatRequest, onDelta func(string)) (ChatResult, error) {
 	result, err := o.chat(ctx, req, onDelta, true)
 	if err != nil && strings.Contains(err.Error(), "does not support thinking") {
-		result, err = o.chat(ctx, req, onDelta, false)
+		return o.chat(ctx, req, onDelta, false)
 	}
-	result.ModelVersion = o.digest(ctx, req.Model)
 	return result, err
 }
 
-// digest returns the installed build of model, empty when the server cannot tell: the answer is kept without it.
+// Version returns the installed digest of model, empty when the server cannot tell: the answer is kept without it.
+// Own deadline, so an answer cut by its timeout still gets its version.
 // @param model - requested name, a bare name standing for its ":latest" tag
-func (o *Ollama) digest(ctx context.Context, model string) string {
-	ctx, cancel := context.WithTimeout(ctx, digestTimeout)
+func (o *Ollama) Version(ctx context.Context, model string) string {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), digestTimeout)
 	defer cancel()
 	var out struct {
 		Models []struct {

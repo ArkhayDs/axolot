@@ -57,7 +57,7 @@ type ChatRequest struct {
 // ChatResult carries the output and metrics; nil pointers mean the server did not report the metric.
 // CLIStartupMs and CLIExitMs are the Claude CLI's own time, in TTFT and TotalMs, reported by the bridge only.
 // DefaultTemperature means the model ignored Temperature and sampled at its own default.
-// ModelVersion is the exact build that answered (Ollama digest, served model id), empty when the server does not tell.
+// ModelVersion is the served model id when the answer names it; servers that do not are asked through Versioner.
 type ChatResult struct {
 	Output             string
 	ToolCalls          []ToolCall

@@ -41,64 +41,46 @@ func TestOllamaChatReadsStreamAndMetrics(t *testing.T) {
 	}
 }
 
-// ollamaServer streams noThinkingStream on /api/chat and answers /api/tags with tags.
-func ollamaServer(tags http.HandlerFunc) *httptest.Server {
-	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/tags" {
-			tags(w, r)
-			return
-		}
-		fmt.Fprint(w, noThinkingStream)
-	}))
-}
-
-func TestOllamaChatReportsTheInstalledDigest(t *testing.T) {
-	srv := ollamaServer(func(w http.ResponseWriter, r *http.Request) {
+func TestOllamaVersionIsTheInstalledDigest(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `{"models":[{"name":"m:7b","digest":"aaa"},{"name":"m:latest","digest":"bbb"}]}`)
-	})
+	}))
 	defer srv.Close()
 
 	for model, want := range map[string]string{"m": "bbb", "m:latest": "bbb", "m:7b": "aaa", "absent": ""} {
-		req := newChat()
-		req.Model = model
-		result, err := (&Ollama{BaseURL: srv.URL}).Chat(context.Background(), req, func(string) {})
-		if err != nil || result.ModelVersion != want {
-			t.Errorf("%s: version %q, want %q, err %v", model, result.ModelVersion, want, err)
+		if got := (&Ollama{BaseURL: srv.URL}).Version(context.Background(), model); got != want {
+			t.Errorf("%s: version %q, want %q", model, got, want)
 		}
 	}
 }
 
-func TestOllamaChatKeepsTheAnswerWhenTheDigestLookupFails(t *testing.T) {
-	srv := ollamaServer(func(w http.ResponseWriter, r *http.Request) {
+func TestOllamaVersionIsEmptyWhenTheLookupFails(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "boom", http.StatusInternalServerError)
-	})
+	}))
 	defer srv.Close()
 
-	result, err := (&Ollama{BaseURL: srv.URL}).Chat(context.Background(), newChat(), func(string) {})
-	if err != nil || result.Output != "Bonjour" || result.ModelVersion != "" {
-		t.Fatalf("output %q version %q err %v", result.Output, result.ModelVersion, err)
+	if got := (&Ollama{BaseURL: srv.URL}).Version(context.Background(), "m"); got != "" {
+		t.Fatalf("version %q", got)
 	}
 }
 
-func TestOllamaChatTimesTheAnswerWithoutTheDigestLookup(t *testing.T) {
-	srv := ollamaServer(func(w http.ResponseWriter, r *http.Request) {
-		time.Sleep(200 * time.Millisecond)
+func TestOllamaVersionOutlivesTheAnswerDeadline(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `{"models":[{"name":"m:latest","digest":"bbb"}]}`)
-	})
+	}))
 	defer srv.Close()
 
-	result, err := (&Ollama{BaseURL: srv.URL}).Chat(context.Background(), newChat(), func(string) {})
-	if err != nil || result.ModelVersion != "bbb" || result.TotalMs >= 200 {
-		t.Fatalf("total %d ms version %q err %v", result.TotalMs, result.ModelVersion, err)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if got := (&Ollama{BaseURL: srv.URL}).Version(ctx, "m"); got != "bbb" {
+		t.Fatalf("version %q", got)
 	}
 }
 
 func TestOllamaChatRetriesWithoutThinkOption(t *testing.T) {
 	calls := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/tags" {
-			return
-		}
 		calls++
 		body, _ := io.ReadAll(r.Body)
 		if strings.Contains(string(body), `"think"`) {
@@ -342,9 +324,6 @@ func captureChat(t *testing.T, build func(url string) Provider, messages []Messa
 	t.Helper()
 	var got map[string]any
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/tags" {
-			return
-		}
 		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
 			t.Error(err)
 		}
