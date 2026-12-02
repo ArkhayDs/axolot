@@ -22,7 +22,11 @@ import (
 	"github.com/arkhayds/axolot/web"
 )
 
-const shutdownTimeout = 10 * time.Second
+// Docker kills the app 10 s after asking it to stop: requests get 8 s, then the MCP sessions 2 s.
+const (
+	shutdownTimeout = 8 * time.Second
+	mcpCloseTimeout = 2 * time.Second
+)
 
 // main reports startup failures with a non-zero exit.
 func main() {
@@ -93,7 +97,9 @@ func run() error {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
 	err = server.Shutdown(shutdownCtx)
-	handler.CloseMcpSessions(shutdownCtx)
+	closeCtx, cancelClose := context.WithTimeout(context.Background(), mcpCloseTimeout)
+	defer cancelClose()
+	handler.CloseMcpSessions(closeCtx)
 	if err != nil && !errors.Is(err, context.DeadlineExceeded) {
 		return err
 	}

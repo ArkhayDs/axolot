@@ -21,6 +21,8 @@ type mcpPool struct {
 	open    func(context.Context, store.McpServer) openedMcp
 	mu      sync.Mutex
 	entries map[int64]*pooledMcp
+	// dropped are the sessions waiting for closeLater, closed sooner by closeAll.
+	dropped map[*mcp.Session]*time.Timer
 }
 
 // pooledMcp is one server's open session, or its last failure until retryAt; mu makes concurrent turns share one opening.
@@ -69,7 +71,7 @@ func (p *mcpPool) session(ctx context.Context, m store.McpServer, lost *mcp.Sess
 	if (e.session != nil && e.session != lost && !e.session.Gone()) || (e.err != nil && time.Now().Before(e.retryAt)) {
 		return e.openedMcp
 	}
-	return e.replace(ctx, p.open(ctx, m))
+	return p.replace(ctx, e, p.open(ctx, m))
 }
 
 // relist asks the server's session for its tools again, so a turn or the panel sees what the server offers now;
@@ -93,16 +95,16 @@ func (p *mcpPool) relist(ctx context.Context, m store.McpServer, retry bool) ope
 			return e.openedMcp
 		}
 		if !mcp.Lost(err) {
-			return e.replace(ctx, openedMcp{err: err})
+			return p.replace(ctx, e, openedMcp{err: err})
 		}
 	}
-	return e.replace(ctx, p.open(ctx, m))
+	return p.replace(ctx, e, p.open(ctx, m))
 }
 
 // replace drops the entry's session for an opening's outcome; a failure caused by ctx ending is not kept,
 // the server did nothing wrong. The caller holds e.mu.
-func (e *pooledMcp) replace(ctx context.Context, opened openedMcp) openedMcp {
-	closeLater(e.session)
+func (p *mcpPool) replace(ctx context.Context, e *pooledMcp, opened openedMcp) openedMcp {
+	p.closeLater(e.session)
 	switch {
 	case opened.err == nil:
 		e.openedMcp, e.retryAt = opened, time.Time{}
@@ -121,16 +123,24 @@ func (p *mcpPool) forget(id int64, off bool) {
 	e := p.entry(id)
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	closeLater(e.session)
+	p.closeLater(e.session)
 	e.openedMcp, e.retryAt, e.off = openedMcp{}, time.Time{}, off
 }
 
-// closeAll ends every session at once as Axolot stops, giving up when ctx ends.
+// closeAll ends every session at once as Axolot stops, dropped ones included, giving up when ctx ends.
 func (p *mcpPool) closeAll(ctx context.Context) {
 	p.mu.Lock()
 	entries := slices.Collect(maps.Values(p.entries))
+	dropped := slices.Collect(maps.Keys(p.dropped))
+	for _, timer := range p.dropped {
+		timer.Stop()
+	}
+	p.dropped = nil
 	p.mu.Unlock()
 	var wg sync.WaitGroup
+	for _, session := range dropped {
+		wg.Go(func() { session.Close() })
+	}
 	for _, e := range entries {
 		wg.Go(func() {
 			e.mu.Lock()
@@ -151,10 +161,21 @@ func (p *mcpPool) closeAll(ctx context.Context) {
 }
 
 // closeLater closes a dropped session once the calls still running on it can have ended.
-func closeLater(session *mcp.Session) {
-	if session != nil {
-		time.AfterFunc(toolTimeout, func() { session.Close() })
+func (p *mcpPool) closeLater(session *mcp.Session) {
+	if session == nil {
+		return
 	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.dropped == nil {
+		p.dropped = map[*mcp.Session]*time.Timer{}
+	}
+	p.dropped[session] = time.AfterFunc(toolTimeout, func() {
+		p.mu.Lock()
+		delete(p.dropped, session)
+		p.mu.Unlock()
+		session.Close()
+	})
 }
 
 // call runs a server's tool; a call that never reached the tool reopens the session and runs once more.
