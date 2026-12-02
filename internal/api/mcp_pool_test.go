@@ -110,6 +110,22 @@ func TestPoolReopensALostSessionAndCallsOnceMore(t *testing.T) {
 	}
 }
 
+func TestPoolReplacesAnEndedSession(t *testing.T) {
+	ts := mcpServerWithToken(t)
+	s, sealed := toolboxServer(t)
+	opens := countOpens(s)
+	m := store.McpServer{ID: 1, Name: "sentinelle", URL: ts.URL, Enabled: true, TokenEnc: sealed}
+	first := s.mcpSessions.session(context.Background(), m, nil).session
+	first.Close()
+	for !first.Gone() {
+		time.Sleep(time.Millisecond)
+	}
+
+	if again := s.mcpSessions.session(context.Background(), m, nil).session; again == first || opens.Load() != 2 {
+		t.Fatalf("ended session kept, opens=%d", opens.Load())
+	}
+}
+
 func TestPoolDoesNotRetryACallThatReachedTheServer(t *testing.T) {
 	ts := mcpServerWithToken(t)
 	s, sealed := toolboxServer(t)
@@ -163,8 +179,8 @@ func TestPoolCloseEndsEverySession(t *testing.T) {
 
 	s.mcpSessions.closeAll(context.Background())
 	for _, session := range sessions {
-		if _, err := session.Call(context.Background(), "get_kpis", `{}`); !mcp.Lost(err) {
-			t.Fatalf("session still open, err=%v", err)
+		if !session.Gone() {
+			t.Fatal("session still open")
 		}
 	}
 	if s.mcpSessions.session(context.Background(), a, nil); opens.Load() != 3 {

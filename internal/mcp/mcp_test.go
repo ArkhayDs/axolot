@@ -139,6 +139,12 @@ func TestLostTellsWhenTheCallNeverReachedTheTool(t *testing.T) {
 		"token refused": {func(_ *httptest.Server, serve *atomic.Value) {
 			serve.Store(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnauthorized) }))
 		}, "get_kpis", false, true},
+		"connection cut mid-call": {func(_ *httptest.Server, serve *atomic.Value) {
+			serve.Store(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				conn, _, _ := http.NewResponseController(w).Hijack()
+				conn.Close()
+			}))
+		}, "get_kpis", false, false},
 		"tool failure": {func(*httptest.Server, *atomic.Value) {}, "broken", false, false},
 		"unknown tool": {func(*httptest.Server, *atomic.Value) {}, "missing", false, false},
 	} {
@@ -154,6 +160,9 @@ func TestLostTellsWhenTheCallNeverReachedTheTool(t *testing.T) {
 		tc.change(ts, &serve)
 		if tc.again {
 			_, _ = session.Call(context.Background(), tc.tool, "")
+			for !session.Gone() {
+				time.Sleep(time.Millisecond)
+			}
 		}
 		_, err = session.Call(context.Background(), tc.tool, "")
 		if err == nil || Lost(err) != tc.lost {
