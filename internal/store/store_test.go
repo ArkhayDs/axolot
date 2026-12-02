@@ -238,10 +238,10 @@ func TestCampaignRunsAndStats(t *testing.T) {
 			run.Retrieved = json.RawMessage(`[{"file":"a.md"}]`)
 		}
 		if i == 1 {
-			run.CLIStartupMs, run.DefaultTemperature, run.ModelVersion = nil, true, ""
+			run.CLIStartupMs, run.DefaultTemperature, run.ModelVersion = nil, true, "sha256:bbb"
 		}
 		if i == 2 {
-			run.Error, run.Score, run.TotalMs, run.ConnectionType, run.DefaultTemperature = "out of memory", 0, 1, "", true
+			run.Error, run.Score, run.TotalMs, run.ConnectionType, run.DefaultTemperature, run.ModelVersion = "out of memory", 0, 1, "", true, ""
 		}
 		if err := s.CreateRun(ctx, run); err != nil {
 			t.Fatal(err)
@@ -272,6 +272,9 @@ func TestCampaignRunsAndStats(t *testing.T) {
 		t.Fatalf("one measured answer at the default temperature marks its group: overall=%v code=%v rag=%v",
 			stats[0].DefaultTemperature, stats[1].DefaultTemperature, stats[2].DefaultTemperature)
 	}
+	if stats[0].Versions != 2 || stats[1].Versions != 0 || stats[2].Versions != 2 {
+		t.Fatalf("versions overall=%d code=%d rag=%d", stats[0].Versions, stats[1].Versions, stats[2].Versions)
+	}
 	runs, err := s.Runs(ctx, id)
 	if err != nil || len(runs) != 3 {
 		t.Fatalf("runs=%d err=%v", len(runs), err)
@@ -282,8 +285,8 @@ func TestCampaignRunsAndStats(t *testing.T) {
 	if runs[0].DefaultTemperature || !runs[1].DefaultTemperature {
 		t.Fatalf("default temperature %v, %v", runs[0].DefaultTemperature, runs[1].DefaultTemperature)
 	}
-	if runs[0].ModelVersion != "sha256:aaa" || runs[1].ModelVersion != "" {
-		t.Fatalf("model versions %q, %q", runs[0].ModelVersion, runs[1].ModelVersion)
+	if runs[0].ModelVersion != "sha256:aaa" || runs[1].ModelVersion != "sha256:bbb" || runs[2].ModelVersion != "" {
+		t.Fatalf("model versions %q, %q, %q", runs[0].ModelVersion, runs[1].ModelVersion, runs[2].ModelVersion)
 	}
 	if runs[0].ConnectionType != ConnectionLocal || runs[2].ConnectionType != "" {
 		t.Fatalf("an untyped answer reads back empty: connection types %q, %q", runs[0].ConnectionType, runs[2].ConnectionType)
