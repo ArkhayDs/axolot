@@ -70,7 +70,7 @@ func (s *Server) probeMcpServer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, s.probeMcp(r.Context(), m))
-	s.mcpSessions.forget(m.ID)
+	s.mcpSessions.forget(m.ID, !m.Enabled)
 }
 
 // mcpServerByID reads the {id} path value and loads its server, answering the error itself.
@@ -142,6 +142,8 @@ func signInNeeded(err error, m store.McpServer) bool {
 func mcpFailure(err error) string {
 	var dnsErr *net.DNSError
 	switch {
+	case errors.Is(err, errMcpOff):
+		return "Désactivé dans le panneau MCP"
 	case errors.Is(err, errTokenUnreadable):
 		return "Jeton illisible, supprimer et recréer le serveur"
 	case errors.Is(err, mcp.ErrUnauthorized):
@@ -222,7 +224,7 @@ func (s *Server) setMcpServerEnabled(w http.ResponseWriter, r *http.Request) {
 		internalError(w, r, err)
 		return
 	}
-	s.mcpSessions.forget(id)
+	s.mcpSessions.forget(id, !body.Enabled)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -274,8 +276,6 @@ func (s *Server) deleteMcpServer(w http.ResponseWriter, r *http.Request) {
 	s.oauthMu.Lock()
 	delete(s.oauthSources, id)
 	s.oauthMu.Unlock()
-	// shortcut: an answer still running reopens the deleted server on its next call, kept until Axolot stops;
-	// leave a lasting failure in its pool entry if that ever matters.
-	s.mcpSessions.forget(id)
+	s.mcpSessions.forget(id, true)
 	w.WriteHeader(http.StatusNoContent)
 }

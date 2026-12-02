@@ -144,7 +144,7 @@ func TestPoolReopensAForgottenServer(t *testing.T) {
 	m := store.McpServer{ID: 1, Name: "sentinelle", URL: ts.URL, Enabled: true, TokenEnc: sealed}
 	first := s.mcpSessions.session(context.Background(), m, nil).session
 
-	s.mcpSessions.forget(m.ID)
+	s.mcpSessions.forget(m.ID, false)
 	if again := s.mcpSessions.session(context.Background(), m, nil).session; again == nil || again == first || opens.Load() != 2 {
 		t.Fatalf("session=%v opens=%d", again, opens.Load())
 	}
@@ -159,10 +159,27 @@ func TestPoolRetriesAForgottenFailureAtOnce(t *testing.T) {
 	m := store.McpServer{ID: 1}
 	p.session(context.Background(), m, nil)
 
-	p.forget(m.ID)
-	p.forget(2)
+	p.forget(m.ID, false)
+	p.forget(2, false)
 	if p.session(context.Background(), m, nil); opens != 2 {
 		t.Fatalf("not retried after forget, opens=%d", opens)
+	}
+}
+
+func TestPoolKeepsATurnedOffServerClosed(t *testing.T) {
+	ts := mcpServerWithToken(t)
+	s, sealed := toolboxServer(t)
+	opens := countOpens(s)
+	m := store.McpServer{ID: 1, Name: "sentinelle", URL: ts.URL, Enabled: true, TokenEnc: sealed}
+	s.mcpSessions.session(context.Background(), m, nil)
+
+	s.mcpSessions.forget(m.ID, true)
+	if _, err := s.mcpSessions.call(context.Background(), m, "get_kpis", `{}`); !errors.Is(err, errMcpOff) || opens.Load() != 1 {
+		t.Fatalf("err=%v opens=%d", err, opens.Load())
+	}
+	s.mcpSessions.forget(m.ID, false)
+	if o := s.mcpSessions.session(context.Background(), m, nil); o.err != nil || opens.Load() != 2 {
+		t.Fatalf("not reopened once on again, err=%v opens=%d", o.err, opens.Load())
 	}
 }
 

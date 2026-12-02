@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"maps"
 	"slices"
@@ -23,11 +24,16 @@ type mcpPool struct {
 }
 
 // pooledMcp is one server's open session, or its last failure until retryAt; mu makes concurrent turns share one opening.
+// off keeps a disabled or deleted server closed to the answers still running.
 type pooledMcp struct {
 	mu sync.Mutex
 	openedMcp
 	retryAt time.Time
+	off     bool
 }
+
+// errMcpOff answers the calls of a running answer to a server the user has just disabled or deleted.
+var errMcpOff = errors.New("server turned off in the MCP panel")
 
 // openedMcp is one server's session and tools, or why it could not be opened.
 type openedMcp struct {
@@ -58,6 +64,9 @@ func (p *mcpPool) session(ctx context.Context, m store.McpServer, lost *mcp.Sess
 	e := p.entry(m.ID)
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if e.off {
+		return openedMcp{err: errMcpOff}
+	}
 	if (e.session != nil && e.session != lost && !e.session.Gone()) || (e.err != nil && time.Now().Before(e.retryAt)) {
 		return e.openedMcp
 	}
@@ -76,17 +85,13 @@ func (p *mcpPool) session(ctx context.Context, m store.McpServer, lost *mcp.Sess
 
 // forget drops a server's session or failure, so the next turn opens it with its saved settings and current tools.
 // The entry stays: a turn opening it meanwhile stores its session there, where a later forget still finds it.
-func (p *mcpPool) forget(id int64) {
-	p.mu.Lock()
-	e := p.entries[id]
-	p.mu.Unlock()
-	if e == nil {
-		return
-	}
+// @param off - server disabled or deleted: answers still running get errMcpOff instead of reopening it
+func (p *mcpPool) forget(id int64, off bool) {
+	e := p.entry(id)
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	closeLater(e.session)
-	e.openedMcp, e.retryAt = openedMcp{}, time.Time{}
+	e.openedMcp, e.retryAt, e.off = openedMcp{}, time.Time{}, off
 }
 
 // closeAll ends every session at once as Axolot stops, giving up when ctx ends.

@@ -51,7 +51,7 @@ func (s *Server) loginMcpServer(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		// After the unlock: a turn opening this server holds its pool entry while it waits for oauthMu.
-		s.mcpSessions.forget(m.ID)
+		s.mcpSessions.forget(m.ID, !m.Enabled)
 		slog.Info("mcp signed in", "server", m.Name, "client", creds.Config.ClientID)
 		return nil
 	})
