@@ -168,6 +168,7 @@ func runItem(ctx context.Context, campaignID string, c cases.Case, item cases.It
 	// The Claude CLI behind a subscription has no temperature option.
 	run.DefaultTemperature = result.DefaultTemperature || target.ConnectionType == store.ConnectionSubscription
 	run.PromptTokens, run.OutputTokens, run.TokPerSec = result.PromptTokens, result.OutputTokens, result.TokPerSec
+	run.ModelVersion = result.ModelVersion
 	if hits != nil {
 		raw, marshalErr := json.Marshal(hits)
 		if marshalErr != nil {
