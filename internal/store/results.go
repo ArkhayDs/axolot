@@ -186,6 +186,7 @@ const statsFigures = `percentile_cont(0.5) WITHIN GROUP (ORDER BY ttft_ms) FILTE
 	count(*) FILTER (WHERE retrieval_hit)::int,
 	count(retrieval_hit)::int,
 	COALESCE(bool_or(default_temperature) FILTER (WHERE error = ''), false),
+	count(DISTINCT model_version) FILTER (WHERE error = '')::int,
 	COALESCE(min(connection_type), '')`
 
 // Stats aggregates a campaign per model, overall (empty category) and per category.
