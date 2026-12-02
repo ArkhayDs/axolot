@@ -63,14 +63,12 @@ func (s *Server) listMcpServers(w http.ResponseWriter, r *http.Request) {
 }
 
 // probeMcpServer asks one server for its tools; the panel calls it per row, so a slow server delays only its own row.
-// The Chat then reopens the server, so it sees the tools the panel shows.
 func (s *Server) probeMcpServer(w http.ResponseWriter, r *http.Request) {
 	m, ok := s.mcpServerByID(w, r)
 	if !ok {
 		return
 	}
 	writeJSON(w, http.StatusOK, s.probeMcp(r.Context(), m))
-	s.mcpSessions.forget(m.ID, !m.Enabled)
 }
 
 // mcpServerByID reads the {id} path value and loads its server, answering the error itself.
@@ -94,13 +92,7 @@ func (s *Server) mcpServerByID(w http.ResponseWriter, r *http.Request) (store.Mc
 // probeMcp lists a server's tools; a failure is data for the panel, not an error.
 func (s *Server) probeMcp(ctx context.Context, m store.McpServer) mcpProbe {
 	view := mcpProbe{Tools: []mcpTool{}}
-	token, err := s.mcpToken(ctx, m)
-	var tools []mcp.Tool
-	if err == nil {
-		probeCtx, cancel := context.WithTimeout(ctx, mcpProbeTimeout)
-		defer cancel()
-		tools, err = mcp.ListTools(probeCtx, m.URL, token)
-	}
+	tools, err := s.probeTools(ctx, m)
 	if err != nil {
 		slog.Warn("mcp probe failed", "server", m.Name, "err", err)
 		view.Error = mcpFailure(err)
@@ -113,6 +105,22 @@ func (s *Server) probeMcp(ctx context.Context, m store.McpServer) mcpProbe {
 		view.Tools = append(view.Tools, mcpTool{Name: tool.Name, Description: tool.Description, Mode: toolMode(m, tool)})
 	}
 	return view
+}
+
+// probeTools lists an enabled server's tools on the Chat's session, so the Chat offers what the panel shows;
+// a disabled server is asked on a session closed right after.
+func (s *Server) probeTools(ctx context.Context, m store.McpServer) ([]mcp.Tool, error) {
+	if m.Enabled {
+		opened := s.mcpSessions.relist(ctx, m, true)
+		return opened.tools, opened.err
+	}
+	token, err := s.mcpToken(ctx, m)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, mcpProbeTimeout)
+	defer cancel()
+	return mcp.ListTools(ctx, m.URL, token)
 }
 
 // mcpToken gives the bearer for a server: its fixed token first, else its browser sign-in, else none.

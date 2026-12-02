@@ -322,13 +322,14 @@ type toolRoute struct {
 	ask    bool
 }
 
-// openToolbox gets every enabled server's session at once; a server that fails leaves a warning, the others still serve.
+// openToolbox lists every enabled server's tools again at once, so the turn offers what each server offers now;
+// a server that fails leaves a warning, the others still serve.
 func (s *Server) openToolbox(ctx context.Context, servers []store.McpServer) *toolbox {
 	opened := make([]openedMcp, len(servers))
 	var wg sync.WaitGroup
 	for i, m := range servers {
 		if m.Enabled {
-			wg.Go(func() { opened[i] = s.mcpSessions.session(ctx, m, nil) })
+			wg.Go(func() { opened[i] = s.mcpSessions.relist(ctx, m, false) })
 		}
 	}
 	wg.Wait()

@@ -58,7 +58,6 @@ func (p *mcpPool) entry(id int64) *pooledMcp {
 }
 
 // session returns the server's session and tools, opening them when none is open and no failure is recent.
-// A failure caused by ctx ending is not kept: the server did nothing wrong.
 // @param lost - session a call just found unknown to the server, replaced unless another turn already did; nil for none
 func (p *mcpPool) session(ctx context.Context, m store.McpServer, lost *mcp.Session) openedMcp {
 	e := p.entry(m.ID)
@@ -70,8 +69,40 @@ func (p *mcpPool) session(ctx context.Context, m store.McpServer, lost *mcp.Sess
 	if (e.session != nil && e.session != lost && !e.session.Gone()) || (e.err != nil && time.Now().Before(e.retryAt)) {
 		return e.openedMcp
 	}
+	return e.replace(ctx, p.open(ctx, m))
+}
+
+// relist asks the server's session for its tools again, so a turn or the panel sees what the server offers now;
+// a session gone or unknown to the server is reopened.
+// @param retry - try now even after a recent failure, as the panel does; a chat turn waits for retryAt
+func (p *mcpPool) relist(ctx context.Context, m store.McpServer, retry bool) openedMcp {
+	e := p.entry(m.ID)
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	switch {
+	case e.off:
+		return openedMcp{err: errMcpOff}
+	case e.err != nil && !retry && time.Now().Before(e.retryAt):
+		return e.openedMcp
+	case e.session != nil && !e.session.Gone():
+		listCtx, cancel := context.WithTimeout(ctx, mcpProbeTimeout)
+		tools, err := e.session.Tools(listCtx)
+		cancel()
+		if err == nil {
+			e.tools = tools
+			return e.openedMcp
+		}
+		if !mcp.Lost(err) {
+			return e.replace(ctx, openedMcp{err: err})
+		}
+	}
+	return e.replace(ctx, p.open(ctx, m))
+}
+
+// replace drops the entry's session for an opening's outcome; a failure caused by ctx ending is not kept,
+// the server did nothing wrong. The caller holds e.mu.
+func (e *pooledMcp) replace(ctx context.Context, opened openedMcp) openedMcp {
 	closeLater(e.session)
-	opened := p.open(ctx, m)
 	switch {
 	case opened.err == nil:
 		e.openedMcp, e.retryAt = opened, time.Time{}

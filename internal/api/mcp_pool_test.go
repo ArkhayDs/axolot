@@ -126,6 +126,48 @@ func TestPoolReplacesAnEndedSession(t *testing.T) {
 	}
 }
 
+func TestPoolRelistKeepsALiveSession(t *testing.T) {
+	ts := mcpServerWithToken(t)
+	s, sealed := toolboxServer(t)
+	opens := countOpens(s)
+	m := store.McpServer{ID: 1, Name: "sentinelle", URL: ts.URL, Enabled: true, TokenEnc: sealed}
+	first := s.mcpSessions.session(context.Background(), m, nil).session
+
+	if o := s.mcpSessions.relist(context.Background(), m, false); o.session != first || len(o.tools) != 1 || opens.Load() != 1 {
+		t.Fatalf("session kept=%v tools=%d opens=%d", o.session == first, len(o.tools), opens.Load())
+	}
+}
+
+func TestPoolRelistReopensARestartedServer(t *testing.T) {
+	ts, restart := restartable(t)
+	s, sealed := toolboxServer(t)
+	opens := countOpens(s)
+	m := store.McpServer{ID: 1, Name: "sentinelle", URL: ts.URL, Enabled: true, TokenEnc: sealed}
+	s.mcpSessions.session(context.Background(), m, nil)
+
+	restart()
+	if o := s.mcpSessions.relist(context.Background(), m, false); o.err != nil || len(o.tools) != 1 || opens.Load() != 2 {
+		t.Fatalf("err=%v tools=%d opens=%d", o.err, len(o.tools), opens.Load())
+	}
+}
+
+func TestPoolRelistRetriesARecentFailureOnlyForThePanel(t *testing.T) {
+	opens := 0
+	p := &mcpPool{open: func(context.Context, store.McpServer) openedMcp {
+		opens++
+		return openedMcp{err: errors.New("down")}
+	}}
+	m := store.McpServer{ID: 1}
+	p.session(context.Background(), m, nil)
+
+	if p.relist(context.Background(), m, false); opens != 1 {
+		t.Fatalf("chat turn retried a recent failure, opens=%d", opens)
+	}
+	if p.relist(context.Background(), m, true); opens != 2 {
+		t.Fatalf("panel did not retry, opens=%d", opens)
+	}
+}
+
 func TestPoolDoesNotRetryACallThatReachedTheServer(t *testing.T) {
 	ts := mcpServerWithToken(t)
 	s, sealed := toolboxServer(t)
