@@ -11,7 +11,7 @@ export interface MapFilter {
 
 export type RankKind = 'model' | 'theme' | 'machine';
 
-export type RankFigures = Pick<MapCell, 'avg_score' | 'runs' | 'questions' | 'errors' | 'p50_total_ms' | 'p50_net_total_ms' | 'p95_total_ms' | 'p50_tok_per_sec' | 'default_temperature'>;
+export type RankFigures = Pick<MapCell, 'avg_score' | 'runs' | 'questions' | 'errors' | 'p50_total_ms' | 'p50_net_total_ms' | 'p95_total_ms' | 'p50_tok_per_sec' | 'default_temperature' | 'versions'>;
 
 export interface RankRow {
   kind: RankKind;
@@ -29,6 +29,7 @@ export interface RankRow {
   p95: number | null;
   tokPerSec: number | null;
   defaultTemperature: boolean;
+  versions: number;
   gap: string;
   picked: boolean;
 }
@@ -155,6 +156,7 @@ export function rankRows(kind: RankKind, entries: { key: string; label: string; 
           p95: cell.p95_total_ms,
           tokPerSec: cell.p50_tok_per_sec,
           defaultTemperature: cell.default_temperature,
+          versions: cell.versions,
           gap: '',
           picked: key === picked,
         }]

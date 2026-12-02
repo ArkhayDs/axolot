@@ -86,6 +86,22 @@ export function categoryLabel(category: string): string {
 }
 
 /**
+ * @param {number} versions - distinct model versions behind the figures
+ * @returns {string} - tooltip of the mixed-versions marker
+ */
+export function versionsHint(versions: number): string {
+  return `${versions} versions du modèle derrière ces chiffres : il a été mis à jour entre deux passages, les réponses ne viennent pas toutes du même modèle.`;
+}
+
+/**
+ * @param {string} version - exact build that answered
+ * @returns {string} - display form: an Ollama digest cut to 12 characters, like `ollama list`
+ */
+export function modelVersion(version: string): string {
+  return /^[0-9a-f]{64}$/.test(version) ? version.slice(0, 12) : version;
+}
+
+/**
  * @param {number} errors - answers lost to an execution error
  * @returns {string} - count with its label, e.g. "2 non mesurées"
  */
