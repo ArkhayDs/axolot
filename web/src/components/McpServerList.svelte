@@ -40,7 +40,7 @@
   {:else}
     <ul class="servers">
       {#each servers as server (server.id)}
-        {@const state = stateOf(probes[server.id])}
+        {@const state = server.enabled ? stateOf(probes[server.id]) : { label: 'Désactivé', tone: 'state-off' }}
         <li class="server">
           <button class="row" type="button" onclick={() => onselect(server.id)}>
             <span class="tile"><Icon name="plug" size={20} /></span>

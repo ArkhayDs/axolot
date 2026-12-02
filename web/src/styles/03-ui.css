@@ -320,6 +320,10 @@ select.input {
   color: var(--critical);
 }
 
+.state-off {
+  color: var(--accent);
+}
+
 .notice {
   display: flex;
   align-items: flex-start;
