@@ -85,6 +85,7 @@ type Run struct {
 	RetrievalHit       *bool           `json:"retrieval_hit"`
 	ItemHash           string          `json:"item_hash"`
 	DefaultTemperature bool            `json:"default_temperature"`
+	ModelVersion       string          `json:"model_version"`
 }
 
 // CreateCampaign opens a campaign and returns its id.
@@ -120,7 +121,7 @@ func (s *Store) MarkInterrupted(ctx context.Context) error {
 const runColumns = `r.id::text, r.campaign_id::text, r.case_id, r.item_id, r.category, r.provider_name, COALESCE(r.connection_type, ''),
 	r.model, r.label, r.output, r.error,
 	r.ttft_ms, r.total_ms, r.load_ms, r.cli_startup_ms, r.cli_exit_ms, r.prompt_tokens, r.output_tokens, r.tok_per_sec, r.score, r.checks, r.retrieved,
-	r.retrieval_hit, COALESCE(r.item_hash, ''), r.default_temperature`
+	r.retrieval_hit, COALESCE(r.item_hash, ''), r.default_temperature, COALESCE(r.model_version, '')`
 
 const campaignColumns = `c.id::text, c.name, c.status, c.hardware, c.rag_config, c.total_items,
 	(SELECT count(*)::int FROM runs r WHERE r.campaign_id = c.id), c.created_at, c.finished_at`
@@ -151,11 +152,11 @@ func (s *Store) CampaignByID(ctx context.Context, id string) (Campaign, error) {
 func (s *Store) CreateRun(ctx context.Context, run Run) error {
 	_, err := s.pool.Exec(ctx, `INSERT INTO runs (campaign_id, case_id, item_id, category, provider_name, model, output, error,
 		ttft_ms, total_ms, load_ms, cli_startup_ms, cli_exit_ms, prompt_tokens, output_tokens, tok_per_sec, score, checks, retrieved, retrieval_hit,
-		item_hash, connection_type, default_temperature)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, NULLIF($22, ''), $23)`,
+		item_hash, connection_type, default_temperature, model_version)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, NULLIF($22, ''), $23, NULLIF($24, ''))`,
 		run.CampaignID, run.CaseID, run.ItemID, run.Category, run.ProviderName, run.Model, run.Output, run.Error,
 		run.TTFTMs, run.TotalMs, run.LoadMs, run.CLIStartupMs, run.CLIExitMs, run.PromptTokens, run.OutputTokens, run.TokPerSec, run.Score,
-		run.Checks, run.Retrieved, run.RetrievalHit, run.ItemHash, run.ConnectionType, run.DefaultTemperature)
+		run.Checks, run.Retrieved, run.RetrievalHit, run.ItemHash, run.ConnectionType, run.DefaultTemperature, run.ModelVersion)
 	if err != nil {
 		return fmt.Errorf("create run: %w", err)
 	}

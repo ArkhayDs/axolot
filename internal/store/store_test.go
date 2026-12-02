@@ -229,7 +229,7 @@ func TestCampaignRunsAndStats(t *testing.T) {
 	}
 	ttft, rate, hit, startup, exit := int64(100), 40.0, true, int64(30), int64(20)
 	base := Run{CampaignID: id, CaseID: "c", ProviderName: "p", ConnectionType: ConnectionLocal, Model: "m", Checks: json.RawMessage(`[]`),
-		TTFTMs: &ttft, TokPerSec: &rate, CLIStartupMs: &startup, CLIExitMs: &exit}
+		TTFTMs: &ttft, TokPerSec: &rate, CLIStartupMs: &startup, CLIExitMs: &exit, ModelVersion: "sha256:aaa"}
 	for i, category := range []string{"rag", "rag", "code"} {
 		run := base
 		run.ItemID, run.Category, run.TotalMs, run.Score = fmt.Sprintf("i%d", i), category, int64(100*(i+1)), 50
@@ -238,7 +238,7 @@ func TestCampaignRunsAndStats(t *testing.T) {
 			run.Retrieved = json.RawMessage(`[{"file":"a.md"}]`)
 		}
 		if i == 1 {
-			run.CLIStartupMs, run.DefaultTemperature = nil, true
+			run.CLIStartupMs, run.DefaultTemperature, run.ModelVersion = nil, true, ""
 		}
 		if i == 2 {
 			run.Error, run.Score, run.TotalMs, run.ConnectionType, run.DefaultTemperature = "out of memory", 0, 1, "", true
@@ -281,6 +281,9 @@ func TestCampaignRunsAndStats(t *testing.T) {
 	}
 	if runs[0].DefaultTemperature || !runs[1].DefaultTemperature {
 		t.Fatalf("default temperature %v, %v", runs[0].DefaultTemperature, runs[1].DefaultTemperature)
+	}
+	if runs[0].ModelVersion != "sha256:aaa" || runs[1].ModelVersion != "" {
+		t.Fatalf("model versions %q, %q", runs[0].ModelVersion, runs[1].ModelVersion)
 	}
 	if runs[0].ConnectionType != ConnectionLocal || runs[2].ConnectionType != "" {
 		t.Fatalf("an untyped answer reads back empty: connection types %q, %q", runs[0].ConnectionType, runs[2].ConnectionType)
