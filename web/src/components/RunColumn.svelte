@@ -10,11 +10,11 @@
 <article class="run">
   <ModelName name={run.label} {color} />
   <p class="cumul">{answers} {answers > 1 ? 'réponses' : 'réponse'}{#if average !== null}, moyenne {score(average)}/100{/if}. Dernière réponse :</p>
-  {#if run.model_version}<p class="muted" title={run.model_version}>Version {modelVersion(run.model_version)}</p>{/if}
   {#if run.error}
     <p class="muted" title={UNMEASURED_HINT}>Non mesurée</p>
     <pre class="output">{run.error}</pre>
   {:else}
+    {#if run.model_version}<p class="muted" title={run.model_version}>Version {modelVersion(run.model_version)}</p>{/if}
     <p class="figures">
       <strong class:zero={run.score === 0}>{score(run.score)}/100</strong>
       <span class="muted">{duration(run.total_ms)}, {number(run.tok_per_sec)} t/s</span>
