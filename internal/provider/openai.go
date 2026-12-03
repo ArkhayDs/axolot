@@ -155,6 +155,10 @@ func (o *OpenAI) chat(ctx context.Context, req ChatRequest, onDelta func(string)
 	for i := range result.ToolCalls {
 		result.ToolCalls[i].ID = cmp.Or(result.ToolCalls[i].ID, fmt.Sprintf("call_%d", i))
 	}
+	// Local servers echo the requested name, which says nothing about the build.
+	if result.ModelVersion == req.Model {
+		result.ModelVersion = ""
+	}
 	result.Output = output.String()
 	result.TotalMs = msSince(start)
 	// Text the CLI held to the end came in one block: there is no generation phase to time.

@@ -174,7 +174,7 @@ Vocabulaire commun du code, des docs et des échanges. Un mot présent ici a exa
 
 ### Version du modèle
 
-**Definition**: identifiant exact du modèle qui a produit une réponse : digest du modèle installé pour Ollama (12 premiers caractères affichés), nom renvoyé par l'API pour le cloud ; vide sur les réponses antérieures. Le marqueur « N versions » signale des chiffres issus de plusieurs versions d'un même modèle.
+**Definition**: identifiant exact du modèle qui a produit une réponse : digest du modèle installé pour Ollama (12 premiers caractères affichés), nom renvoyé par l'API pour le cloud ; vide sur les réponses antérieures, les réponses non mesurées et quand le serveur répète le nom demandé. Le marqueur « N versions » signale des chiffres issus de plusieurs versions d'un même modèle.
 **Translations**: model version (code), `model_version` (base), `ModelStats.Versions`.
 **Examples**: `ChatResult.ModelVersion`, `modelVersion()` et `versionsHint()` dans `format.ts` ; marqueur dans le classement de l'Atlas, les Résultats et le Résumé d'un Benchmark ; sous la réponse dans Scénarios, info-bulle de la grille des réponses.
 **See also**: Température par défaut (T°), même principe de marqueur.
