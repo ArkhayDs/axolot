@@ -229,7 +229,9 @@ func generate(ctx context.Context, c cases.Case, item cases.Item, target Target,
 		delta.Text = text
 		deps.Emit(delta)
 	})
-	if versioner, ok := p.(provider.Versioner); ok {
+	// Only measured or timed-out answers enter the figures; skipping the others spares a stalled server a second wait.
+	measured := err == nil || errors.Is(err, context.DeadlineExceeded)
+	if versioner, ok := p.(provider.Versioner); ok && measured && ctx.Err() == nil {
 		result.ModelVersion = versioner.Version(ctx, target.Model)
 	}
 	return result, hits, err
