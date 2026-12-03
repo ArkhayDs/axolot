@@ -158,6 +158,19 @@ func TestOpenAIChatReportsTheServedModel(t *testing.T) {
 	}
 }
 
+func TestOpenAIChatSkipsAnEchoedModelName(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, "data: {\"model\":\"m\",\"choices\":[{\"delta\":{\"content\":\"Oui\"}}]}\n\n")
+		fmt.Fprint(w, "data: [DONE]\n\n")
+	}))
+	defer srv.Close()
+
+	result, err := (&OpenAI{BaseURL: srv.URL}).Chat(context.Background(), newChat(), func(string) {})
+	if err != nil || result.ModelVersion != "" {
+		t.Fatalf("version %q err %v", result.ModelVersion, err)
+	}
+}
+
 func TestOpenAIChatReadsBridgeFieldsFromUsage(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"Oui\"}}]}\n\n")
