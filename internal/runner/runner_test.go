@@ -33,6 +33,7 @@ type fakeModel struct {
 	failModel string
 	slowModel string
 	onChat    func(provider.ChatRequest)
+	onVersion func()
 }
 
 func (f fakeModel) Chat(_ context.Context, req provider.ChatRequest, onDelta func(string)) (provider.ChatResult, error) {
@@ -50,6 +51,9 @@ func (f fakeModel) Chat(_ context.Context, req provider.ChatRequest, onDelta fun
 }
 
 func (f fakeModel) Version(_ context.Context, model string) string {
+	if f.onVersion != nil {
+		f.onVersion()
+	}
 	return model + "-v1"
 }
 
@@ -161,7 +165,7 @@ func TestRunRecordsModelFailureAndContinues(t *testing.T) {
 	if len(results.runs) != 2 || results.status != store.StatusDone {
 		t.Fatalf("runs=%d status=%s", len(results.runs), results.status)
 	}
-	if results.runs[0].Error == "" || results.runs[0].Score != 0 {
+	if results.runs[0].Error == "" || results.runs[0].Score != 0 || results.runs[0].ModelVersion != "" {
 		t.Fatalf("failed run: %+v", results.runs[0])
 	}
 }
@@ -180,12 +184,13 @@ func TestRunGradesTimeoutAsAFailedAnswer(t *testing.T) {
 func TestRunStopsOnCancel(t *testing.T) {
 	results := &fakeResults{}
 	ctx, cancel := context.WithCancel(context.Background())
-	model := fakeModel{onChat: func(provider.ChatRequest) { cancel() }}
+	versions := 0
+	model := fakeModel{onChat: func(provider.ChatRequest) { cancel() }, onVersion: func() { versions++ }}
 	if err := Run(ctx, "c1", []Plan{textPlan("a", "m1", "m2")}, newDeps(results, model, nil)); err != nil {
 		t.Fatal(err)
 	}
-	if results.status != store.StatusCancelled || len(results.runs) != 0 {
-		t.Fatalf("status=%s runs=%d", results.status, len(results.runs))
+	if results.status != store.StatusCancelled || len(results.runs) != 0 || versions != 0 {
+		t.Fatalf("status=%s runs=%d versions=%d", results.status, len(results.runs), versions)
 	}
 }
 
