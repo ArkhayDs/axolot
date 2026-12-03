@@ -35,7 +35,7 @@
     if (!run) return `${itemId}, ${model} : pas de réponse`;
     const result = `${itemId}, ${model} : ${run.error ? 'non mesurée' :`${score(run.score)}/100`}`;
     const temperature = run.default_temperature ? ', température par défaut du modèle' : '';
-    const version = run.model_version ? `, version ${modelVersion(run.model_version)}` : '';
+    const version = run.model_version && !run.error ? `, version ${modelVersion(run.model_version)}` : '';
     return result + temperature + version;
   }
 </script>

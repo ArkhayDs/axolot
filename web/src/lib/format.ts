@@ -90,7 +90,7 @@ export function categoryLabel(category: string): string {
  * @returns {string} - tooltip of the mixed-versions marker
  */
 export function versionsHint(versions: number): string {
-  return `${versions} versions du modèle derrière ces chiffres : il a été mis à jour entre deux passages, les réponses ne viennent pas toutes du même modèle.`;
+  return `${versions} versions du modèle derrière ces chiffres : il a été mis à jour entre deux passages, ou chaque machine a la sienne. Les réponses ne viennent pas toutes du même modèle.`;
 }
 
 /**
