@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from '../Icon.svelte';
+  import Markdown from '../Markdown.svelte';
   import ModelName from '../ModelName.svelte';
   import Notice from '../Notice.svelte';
   import RunMatrix from '../RunMatrix.svelte';
@@ -11,7 +12,7 @@
   let { catalog, following, onfollow }: { catalog: CasesResponse | null; following: boolean; onfollow: () => void } = $props();
 
   let error = $state('');
-  let outputBox = $state<HTMLPreElement | undefined>();
+  let outputBox = $state<HTMLDivElement | undefined>();
   let remaining = $state<Estimate | null>(null);
 
   const currentCase = $derived(catalog?.cases.find((item) => item.id === live.caseId));
@@ -64,7 +65,9 @@
   {#if remaining && remaining.answers > 0}
     <p class="left">Reste : <strong>{estimateLabel(remaining)}</strong>{remaining.known && remaining.partial ? ', estimation partielle' : ''}</p>
   {/if}
-  <pre class="output" bind:this={outputBox} aria-label="Sortie du modèle">{live.output || (live.model ? 'Chargement du modèle...' : '')}</pre>
+  <div class="output" bind:this={outputBox} aria-label="Sortie du modèle">
+    {#if live.output}<Markdown text={live.output} />{:else if live.model}Chargement du modèle...{/if}
+  </div>
   <div aria-live="polite">
     {#if lastRun}
       <p class="counts">
@@ -129,6 +132,12 @@
   .output {
     flex: none;
     max-height: 9rem;
+    white-space: normal;
+  }
+
+  /* The box is already --ground: code blocks need another surface to stand out. */
+  .output :global(.markdown pre) {
+    background: var(--panel);
   }
 
   /* The matrix panel keeps a solid ground but loses its roomy page padding here. */
