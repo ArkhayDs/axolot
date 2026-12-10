@@ -66,6 +66,25 @@ function imageLabel(alt: string, src: string): string {
 }
 
 /**
+ * Whole-text JSON object or array as a fenced json block, so it shows indented and colored
+ * @param {string} text - raw model output
+ * @returns {string} - markdown code block, or text unchanged when not a JSON object/array
+ */
+export function jsonAsCode(text: string): string {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return text;
+  }
+  if (typeof value !== 'object' || value === null) return text;
+  const pretty = JSON.stringify(value, null, 2);
+  // The fence must outrun any backtick run inside the JSON strings.
+  const fence = '`'.repeat(Math.max(3, ...(pretty.match(/`+/g) ?? []).map((run) => run.length + 1)));
+  return `${fence}json\n${pretty}\n${fence}`;
+}
+
+/**
  * Markdown to sanitized HTML, safe for {@html}
  * @param {string} text - raw model output
  * @returns {string} - HTML without scripts, handlers or remote loads

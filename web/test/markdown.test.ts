@@ -6,7 +6,7 @@ import { JSDOM } from 'jsdom';
 // DOMPurify binds to the global window when its module loads, hence the dynamic import.
 const { window } = new JSDOM('');
 Object.assign(globalThis, { window });
-const { renderMarkdown } = await import('../src/lib/markdown.ts');
+const { jsonAsCode, renderMarkdown } = await import('../src/lib/markdown.ts');
 
 /** Parse rendered HTML into a detached element to query it. */
 function dom(text: string): HTMLElement {
@@ -97,4 +97,19 @@ test('an inline data image stays an image', () => {
 test('inline styles and other loaders are dropped', () => {
   const html = renderMarkdown('<p style="background:url(https://evil.example/x)">a</p><video poster="https://evil.example/p"></video><audio src="https://evil.example/s"></audio>');
   assert.ok(!html.includes('evil.example'));
+});
+
+test('a JSON answer becomes an indented JSON block', () => {
+  const code = dom(jsonAsCode(' {"a":[1,2]} ')).querySelector('pre code');
+  assert.equal(code?.textContent, '{\n  "a": [\n    1,\n    2\n  ]\n}\n');
+});
+
+test('backticks inside JSON strings keep one block', () => {
+  const box = dom(jsonAsCode('{"a":"```x```"}'));
+  assert.equal(box.querySelectorAll('pre').length, 1);
+  assert.match(box.textContent ?? '', /```x```/);
+});
+
+test('text, scalars and invalid JSON stay as they are', () => {
+  for (const text of ['Bonjour', '42', '"mot"', '{"a":', '']) assert.equal(jsonAsCode(text), text);
 });
