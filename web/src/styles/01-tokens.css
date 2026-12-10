@@ -50,6 +50,14 @@
   --map-link: #4c5f70;
   --map-halo-opacity: 0.04;
 
+  /* Code highlighting in answers: soft hues, clear of the status colors */
+  --code-keyword: var(--accent);
+  --code-string: var(--community-4);
+  --code-number: var(--community-5);
+  --code-title: var(--community-6);
+  --code-type: var(--community-2);
+  --code-comment: var(--ink-3);
+
   /* Glass: navigation and floating panels only */
   --glass: color-mix(in srgb, var(--panel) 62%, transparent);
   --glass-edge: color-mix(in srgb, var(--ink) 16%, transparent);

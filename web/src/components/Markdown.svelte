@@ -63,6 +63,30 @@
     overflow-wrap: normal;
   }
 
+  .markdown :global(:is(.hljs-keyword, .hljs-selector-tag)) {
+    color: var(--code-keyword);
+  }
+
+  .markdown :global(:is(.hljs-string, .hljs-regexp)) {
+    color: var(--code-string);
+  }
+
+  .markdown :global(:is(.hljs-number, .hljs-literal)) {
+    color: var(--code-number);
+  }
+
+  .markdown :global(.hljs-title) {
+    color: var(--code-title);
+  }
+
+  .markdown :global(:is(.hljs-type, .hljs-built_in, .hljs-attr)) {
+    color: var(--code-type);
+  }
+
+  .markdown :global(:is(.hljs-comment, .hljs-meta)) {
+    color: var(--code-comment);
+  }
+
   .markdown :global(blockquote) {
     padding-left: var(--s3);
     border-left: 2px solid var(--hairline);
