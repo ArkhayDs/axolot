@@ -1,6 +1,7 @@
 <script lang="ts">
   import ChatToolRun from './ChatToolRun.svelte';
   import Icon from './Icon.svelte';
+  import Markdown from './Markdown.svelte';
   import ModelName from './ModelName.svelte';
   import { toolRuns, toolSummary } from '../lib/chat';
   import type { Answer } from '../lib/chat';
@@ -40,7 +41,7 @@
     {#if Array.isArray(block)}
       <ChatToolRun steps={block} live={answer.state === 'streaming'} {bottomInset} {onseen} />
     {:else if block.kind === 'text'}
-      <div class="text">{block.text}</div>
+      <Markdown text={block.text} />
     {:else if block.ms !== null}
       <p class="musing muted">{block.word} pendant {duration(block.ms)}</p>
     {:else if answer.state === 'streaming'}
@@ -92,11 +93,6 @@
     border: 1px solid var(--hairline);
     border-radius: var(--radius);
     background: var(--panel);
-  }
-
-  .text {
-    overflow-wrap: anywhere;
-    white-space: pre-wrap;
   }
 
   .musing {
