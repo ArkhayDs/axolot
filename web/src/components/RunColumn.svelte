@@ -1,10 +1,14 @@
 <script lang="ts">
-  import Icon from './Icon.svelte';
-  import ModelName from './ModelName.svelte';
   import type { Run } from '../lib/api';
   import { DEFAULT_TEMPERATURE_HINT, UNMEASURED_HINT, checkDetail, checkLabel, duration, modelVersion, number, score } from '../lib/format';
+  import { jsonAsCode } from '../lib/markdown';
+
+  import Icon from './Icon.svelte';
+  import Markdown from './Markdown.svelte';
+  import ModelName from './ModelName.svelte';
 
   let { run, color, answers, average }: { run: Run; color: string; answers: number; average: number | null } = $props();
+  let raw = $state(false);
 </script>
 
 <article class="run">
@@ -32,7 +36,10 @@
     </ul>
     <details open>
       <summary>Sortie</summary>
-      <pre class="output">{run.output}</pre>
+      <div class="output formatted">
+        <button class="raw-toggle" type="button" aria-pressed={raw} onclick={() => (raw = !raw)}>Brut</button>
+        {#if raw}<pre>{run.output}</pre>{:else}<Markdown text={jsonAsCode(run.output)} />{/if}
+      </div>
     </details>
   {/if}
 </article>
@@ -98,5 +105,45 @@
 
   details .output {
     margin-top: var(--s2);
+  }
+
+  .formatted {
+    white-space: normal;
+  }
+
+  .formatted > pre {
+    margin: 0;
+    white-space: pre-wrap;
+  }
+
+  /* The box is already --ground: code blocks need another surface to stand out. */
+  .formatted :global(.markdown pre) {
+    background: var(--panel);
+  }
+
+  /* Sticky so it stays reachable while scrolling a long output. */
+  .raw-toggle {
+    position: sticky;
+    top: 0;
+    float: right;
+    min-height: 28px;
+    margin-left: var(--s2);
+    padding: 0 var(--s2);
+    border: 1px solid var(--axis);
+    border-radius: var(--radius-sm);
+    background: var(--raised);
+    color: var(--ink);
+    font-size: var(--text-sm);
+    cursor: pointer;
+  }
+
+  .raw-toggle:hover {
+    border-color: var(--accent);
+  }
+
+  .raw-toggle[aria-pressed='true'] {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--on-accent);
   }
 </style>
