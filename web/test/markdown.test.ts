@@ -22,6 +22,26 @@ test('bold, heading and fenced code are formatted', () => {
   assert.equal(box.querySelector('pre code')?.textContent, 'print(1)\n');
 });
 
+test('code in a known language is highlighted', () => {
+  for (const lang of ['python', 'sql', 'go', 'js', 'ts', 'json', 'bash']) {
+    assert.ok(dom(`\`\`\`${lang}\nif true then "x" 1\n\`\`\``).querySelector('pre code span[class^="hljs-"]'), lang);
+  }
+});
+
+test('code without a known language stays a plain block', () => {
+  for (const text of ['```\nif x: "y"\n```', '```cobol\nif x: "y"\n```']) {
+    const code = dom(text).querySelector('pre code');
+    assert.equal(code?.querySelector('span'), null, text);
+    assert.equal(code?.textContent, 'if x: "y"\n', text);
+  }
+});
+
+test('markup inside a highlighted block stays text', () => {
+  const box = dom('```python\nprint("<img src=x onerror=alert(1)>")\n```');
+  assert.equal(box.querySelector('img'), null);
+  assert.ok(box.querySelector('code')?.textContent?.includes('<img src=x onerror=alert(1)>'));
+});
+
 test('a single line break is kept', () => {
   assert.ok(dom('un\ndeux').querySelector('br'));
 });

@@ -1,12 +1,34 @@
 /** Model answers as sanitized HTML: a model can echo markup from an MCP server or an attached document. */
 import DOMPurify from 'dompurify';
+import hljs from 'highlight.js/lib/core';
+import bash from 'highlight.js/lib/languages/bash';
+import go from 'highlight.js/lib/languages/go';
+import javascript from 'highlight.js/lib/languages/javascript';
+import json from 'highlight.js/lib/languages/json';
+import python from 'highlight.js/lib/languages/python';
+import sql from 'highlight.js/lib/languages/sql';
+import typescript from 'highlight.js/lib/languages/typescript';
 import { Marked } from 'marked';
 
 // Only what markdown produces: anything else that loads a URL (video, audio, style) never reaches the page.
-const ALLOWED_TAGS = ['a', 'blockquote', 'br', 'code', 'del', 'em', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr', 'img', 'li', 'ol', 'p', 'pre', 'strong', 'table', 'tbody', 'td', 'th', 'thead', 'tr', 'ul'];
+const ALLOWED_TAGS = ['a', 'blockquote', 'br', 'code', 'del', 'em', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr', 'img', 'li', 'ol', 'p', 'pre', 'span', 'strong', 'table', 'tbody', 'td', 'th', 'thead', 'tr', 'ul'];
 const ALLOWED_ATTR = ['align', 'alt', 'class', 'href', 'src', 'start', 'title'];
 
-const marked = new Marked({ breaks: true });
+for (const [name, language] of Object.entries({ bash, go, javascript, json, python, sql, typescript })) {
+  hljs.registerLanguage(name, language);
+}
+
+const marked = new Marked({
+  breaks: true,
+  renderer: {
+    // Unknown or missing language: false falls back to marked's plain block.
+    code({ text, lang }) {
+      const language = lang?.match(/^\S+/)?.[0] ?? '';
+      if (!hljs.getLanguage(language)) return false;
+      return `<pre><code class="hljs">${hljs.highlight(text, { language }).value}\n</code></pre>\n`;
+    },
+  },
+});
 
 // A remote image would call its site on display, and its URL can carry what the model read.
 DOMPurify.addHook('uponSanitizeElement', (node, data) => {
