@@ -27,6 +27,10 @@ const marked = new Marked({
       if (!hljs.getLanguage(language)) return false;
       return `<pre><code class="hljs">${hljs.highlight(text, { language }).value}\n</code></pre>\n`;
     },
+    // A checkbox input is not an allowed tag: a glyph keeps the done state.
+    checkbox({ checked }) {
+      return checked ? '☑ ' : '☐ ';
+    },
   },
 });
 
@@ -39,7 +43,13 @@ DOMPurify.addHook('uponSanitizeElement', (node, data) => {
   const link = img.ownerDocument.createElement('a');
   link.setAttribute('href', src);
   link.textContent = imageLabel(img.getAttribute('alt') ?? '', src);
-  img.replaceWith(link);
+  // A link inside a link would split the outer one: a linked image keeps its link, label as text.
+  img.replaceWith(img.closest('a') ? link.textContent : link);
+});
+
+// Model output wearing app classes (btn, notice...) would pass for real controls.
+DOMPurify.addHook('uponSanitizeAttribute', (_node, data) => {
+  if (data.attrName === 'class' && !data.attrValue.split(/\s+/).every((name) => name.startsWith('hljs'))) data.keepAttr = false;
 });
 
 DOMPurify.addHook('afterSanitizeAttributes', (node) => {
@@ -66,6 +76,17 @@ function imageLabel(alt: string, src: string): string {
 }
 
 /**
+ * Code as a fenced markdown block
+ * @param {string} code - code to show as is
+ * @param {string} language - highlight.js language name
+ * @returns {string} - block whose fence outruns any backtick run inside the code
+ */
+function fence(code: string, language: string): string {
+  const marks = '`'.repeat(Math.max(3, ...(code.match(/`+/g) ?? []).map((run) => run.length + 1)));
+  return `${marks}${language}\n${code}\n${marks}`;
+}
+
+/**
  * Whole-text JSON object or array as a fenced json block, so it shows indented and colored
  * @param {string} text - raw model output
  * @returns {string} - markdown code block, or text unchanged when not a JSON object/array
@@ -78,10 +99,18 @@ export function jsonAsCode(text: string): string {
     return text;
   }
   if (typeof value !== 'object' || value === null) return text;
-  const pretty = JSON.stringify(value, null, 2);
-  // The fence must outrun any backtick run inside the JSON strings.
-  const fence = '`'.repeat(Math.max(3, ...(pretty.match(/`+/g) ?? []).map((run) => run.length + 1)));
-  return `${fence}json\n${pretty}\n${fence}`;
+  return fence(JSON.stringify(value, null, 2), 'json');
+}
+
+/**
+ * Answer to a code case as a code block, so bare code keeps its * and # instead of becoming markdown
+ * @param {string} text - raw model output
+ * @param {string} language - case language (sql, python, go)
+ * @returns {string} - text unchanged when blank or already fenced by the model
+ */
+export function codeAsBlock(text: string, language: string): string {
+  if (!text.trim() || text.includes('```')) return text;
+  return fence(text.replace(/\n+$/, ''), language);
 }
 
 /**
