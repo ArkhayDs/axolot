@@ -1,13 +1,8 @@
-// Connection state and transition timing shared by the MCP panel views.
-
-import { cubicOut } from 'svelte/easing';
+// Connection state shared by the MCP panel views.
 
 import type { McpProbe } from './api';
 
 type IconName = 'check' | 'alert' | 'cross';
-
-// Svelte transitions run in JS, out of reach of the global reduced-motion CSS rule.
-export const motion = { duration: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180, easing: cubicOut };
 
 /**
  * Connection state shown beside the server

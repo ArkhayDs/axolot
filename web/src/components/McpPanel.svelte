@@ -7,7 +7,7 @@
   import Notice from './Notice.svelte';
   import { api, errorMessage } from '../lib/api';
   import type { McpProbe, McpServer, McpTool, McpToolMode } from '../lib/api';
-  import { motion } from '../lib/mcp';
+  import { motion } from '../lib/motion';
 
   let { open, onclose }: { open: boolean; onclose: () => void } = $props();
 
