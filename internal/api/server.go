@@ -148,9 +148,11 @@ func notCrossSite(next http.HandlerFunc) http.HandlerFunc {
 }
 
 // spa serves built assets, falling back to index.html for client-side routes.
+// The CSP backs DOMPurify: model answers are injected as HTML, so a sanitizer bypass still runs no foreign script and loads no remote image.
 func spa(static fs.FS) http.Handler {
 	files := http.FileServerFS(static)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Security-Policy", "script-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'")
 		if r.URL.Path != "/" {
 			if _, err := fs.Stat(static, r.URL.Path[1:]); errors.Is(err, fs.ErrNotExist) {
 				r.URL.Path = "/"

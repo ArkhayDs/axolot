@@ -4,7 +4,9 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/arkhayds/axolot/internal/store"
 )
@@ -69,6 +71,17 @@ func TestNotCrossSiteRefusesOtherSites(t *testing.T) {
 		notCrossSite(func(w http.ResponseWriter, r *http.Request) {})(rec, req)
 		if rec.Code != want {
 			t.Errorf("%q: status=%d, want %d", site, rec.Code, want)
+		}
+	}
+}
+
+func TestSpaForbidsForeignScriptsAndImages(t *testing.T) {
+	rec := httptest.NewRecorder()
+	spa(fstest.MapFS{"index.html": {Data: []byte("<html></html>")}}).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/scenarios", nil))
+	csp := rec.Header().Get("Content-Security-Policy")
+	for _, want := range []string{"script-src 'self'", "img-src 'self' data:", "object-src 'none'"} {
+		if !strings.Contains(csp, want) {
+			t.Errorf("Content-Security-Policy=%q, missing %q", csp, want)
 		}
 	}
 }
