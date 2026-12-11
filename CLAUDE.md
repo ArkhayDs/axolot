@@ -38,6 +38,7 @@ make web-check  # svelte-check
 - **Pas d'authentification** : ne pas exposer au-delà de loopback sans ajouter un login.
 - **`AXOLOT_SECRET`** : le changer rend illisibles les clés API enregistrées.
 - **Code généré jamais exécuté** : les cas de code sont notés par vérifications statiques.
+- **Réponses injectées en HTML** : nettoyées par DOMPurify (`web/src/lib/markdown.ts`), doublées par la CSP de `spa()` (`internal/api/server.go`). N'élargir ni les balises autorisées ni la CSP sans raison.
 
 ## Pre-commit Sequence
 `make lint` -> `make test` -> `make web-check` si le front change -> commit.

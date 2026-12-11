@@ -74,7 +74,7 @@ Les modèles appellent les outils des serveurs activés avant de répondre (10 t
 
 ### Scénarios
 
-Résultats côte à côte par question, vérifications, passages RAG, citation source ouvrable.
+Résultats côte à côte par question, vérifications, sortie mise en forme (bouton « Brut » pour le texte exact reçu), passages RAG, citation source ouvrable.
 
 ### Résultats
 
