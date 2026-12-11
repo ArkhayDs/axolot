@@ -136,12 +136,6 @@
   .output {
     flex: none;
     max-height: 9rem;
-    white-space: normal;
-  }
-
-  /* The box is already --ground: code blocks need another surface to stand out. */
-  .output :global(.markdown pre) {
-    background: var(--panel);
   }
 
   /* The matrix panel keeps a solid ground but loses its roomy page padding here. */
