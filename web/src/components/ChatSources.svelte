@@ -4,9 +4,9 @@
   import Icon from './Icon.svelte';
   import type { ChatDocument, ChatImage, ChatPassage } from '../lib/api';
   import { number } from '../lib/format';
-  import { riseAfter } from '../lib/motion';
+  import { riseAfter, riseSince } from '../lib/motion';
 
-  let { passages, document, image }: { passages: ChatPassage[]; document: ChatDocument | null; image: ChatImage | null } = $props();
+  let { passages, sentAt, document, image }: { passages: ChatPassage[]; sentAt: number; document: ChatDocument | null; image: ChatImage | null } = $props();
 </script>
 
 {#if document}
@@ -24,7 +24,7 @@
 {/if}
 
 {#if passages.length > 0}
-  <details class="sources" in:fly={riseAfter}>
+  <details class="sources" in:fly={riseSince(sentAt)}>
     <summary>Passages retrouvés ({passages.length})</summary>
     <ol>
       {#each passages as passage (passage.file + passage.position)}
