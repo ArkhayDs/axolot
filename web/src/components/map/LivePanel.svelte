@@ -39,9 +39,13 @@
       .catch(() => undefined);
   });
 
+  // Follows the rendered answer, not live.output: Markdown may render a token later than it arrives.
   $effect(() => {
-    void live.output;
-    if (outputBox) outputBox.scrollTop = outputBox.scrollHeight;
+    const box = outputBox;
+    if (!box) return;
+    const observer = new MutationObserver(() => (box.scrollTop = box.scrollHeight));
+    observer.observe(box, { childList: true, subtree: true, characterData: true });
+    return () => observer.disconnect();
   });
 </script>
 

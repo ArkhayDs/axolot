@@ -3,10 +3,34 @@
 
   // A model answer formatted as markdown; renderMarkdown strips scripts and remote loads.
   let { text }: { text: string } = $props();
+  let html = $state('');
+  let readyAt = 0;
+
+  /**
+   * Render now, then hold the next render back by 4x this one's cost
+   * @param {string} source - answer text at this point of the stream
+   */
+  function render(source: string): void {
+    const start = performance.now();
+    html = renderMarkdown(source);
+    readyAt = performance.now() + 4 * (performance.now() - start);
+  }
+
+  // Each streamed token re-renders the whole answer: spacing renders by their cost keeps a long one from freezing the page.
+  $effect(() => {
+    const source = text;
+    const wait = readyAt - performance.now();
+    if (wait <= 0) {
+      render(source);
+      return;
+    }
+    const timer = setTimeout(() => render(source), wait);
+    return () => clearTimeout(timer);
+  });
 </script>
 
-<!-- shortcut: every streamed token rebuilds the whole HTML, so a link click or a sideways scroll can be lost until the answer ends; diff the DOM if users hit it. -->
-<div class="markdown">{@html renderMarkdown(text)}</div>
+<!-- shortcut: every render rebuilds the whole HTML, so a link click or a sideways scroll can be lost until the answer ends; diff the DOM if users hit it. -->
+<div class="markdown">{@html html}</div>
 
 <style>
   /* :global reaches the injected HTML, .markdown keeps it inside this component. */
