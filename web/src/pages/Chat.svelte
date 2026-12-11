@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
+  import { fly } from 'svelte/transition';
 
   import ChatAnswer from '../components/ChatAnswer.svelte';
   import ChatApprovalBar from '../components/ChatApprovalBar.svelte';
@@ -15,6 +16,7 @@
   import type { Answer, ToolPart } from '../lib/chat';
   import { seriesColor } from '../lib/format';
   import { live } from '../lib/live.svelte';
+  import { rise, riseAfter } from '../lib/motion';
 
   interface Turn {
     question: string;
@@ -263,15 +265,15 @@
   <section class="thread" style:padding-bottom="calc({composerHeight}px + 6rem)" bind:this={thread} aria-label="Conversation" aria-live="polite">
     {#each turns as turn, index (index)}
       <article class="turn">
-        <div class="question">
+        <div class="question" in:fly={rise}>
           <span class="who">Vous</span>
           <p>{turn.question}</p>
         </div>
         {#if turn.searching}
-          <p class="muted">Recherche dans les documents...</p>
+          <p class="muted" in:fly|global={riseAfter}>Recherche dans les documents...</p>
         {/if}
         {#if turn.searchError}
-          <p class="state state-critical"><Icon name="alert" size={16} /> <span>{turn.searchError}. <a href="#/reglages">Ouvrir les réglages</a></span></p>
+          <p class="state state-critical" in:fly={rise}><Icon name="alert" size={16} /> <span>{turn.searchError}. <a href="#/reglages">Ouvrir les réglages</a></span></p>
         {/if}
         <ChatSources passages={turn.passages} document={turn.document} image={turn.image} />
         <div class="answers">

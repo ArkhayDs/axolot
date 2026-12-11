@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { fade, fly } from 'svelte/transition';
+
   import ChatToolRun from './ChatToolRun.svelte';
   import Icon from './Icon.svelte';
   import Markdown from './Markdown.svelte';
@@ -6,6 +8,7 @@
   import { toolRuns, toolSummary } from '../lib/chat';
   import type { Answer } from '../lib/chat';
   import { BUFFERED_HINT, STARTUP_HINT, duration, number } from '../lib/format';
+  import { motion, riseAfter } from '../lib/motion';
 
   // One model's answer card; searchMs is the turn's document search, shown with the metrics; bottomInset and onseen go to the tool runs.
   let {
@@ -22,7 +25,7 @@
   <p class={tone}>{text}<span class="dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span></p>
 {/snippet}
 
-<div class="answer">
+<div class="answer" in:fly|global={riseAfter} out:fade={motion}>
   <ModelName name={answer.model} {color} />
   {#if imageSent && answer.vision === undefined}
     <p class="muted">Ce serveur n'indique pas si le modèle lit les images : réponse à vérifier.</p>
