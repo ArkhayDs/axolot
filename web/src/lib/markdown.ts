@@ -31,6 +31,10 @@ const marked = new Marked({
     checkbox({ checked }) {
       return checked ? '☑ ' : '☐ ';
     },
+    // Raw HTML shows as written: List<String> would otherwise be parsed as a tag and dropped.
+    html({ text }) {
+      return text.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    },
   },
 });
 
@@ -43,8 +47,8 @@ DOMPurify.addHook('uponSanitizeElement', (node, data) => {
   const link = img.ownerDocument.createElement('a');
   link.setAttribute('href', src);
   link.textContent = imageLabel(img.getAttribute('alt') ?? '', src);
-  // A link inside a link would split the outer one: a linked image keeps its link, label as text.
-  img.replaceWith(img.closest('a') ? link.textContent : link);
+  // No src would link to the app itself; a link inside a link would split the outer one: label as text.
+  img.replaceWith(!src || img.closest('a') ? link.textContent : link);
 });
 
 // Model output wearing app classes (btn, notice...) would pass for real controls.
@@ -99,7 +103,9 @@ export function jsonAsCode(text: string): string {
     return text;
   }
   if (typeof value !== 'object' || value === null) return text;
-  return fence(JSON.stringify(value, null, 2), 'json');
+  // Reindent only when parsing lost nothing: big numbers, key order, duplicate keys and escapes stay as the model wrote them.
+  const compact = text.replace(/("(?:[^"\\]|\\.)*")|\s+/g, (_, string?: string) => string ?? '');
+  return fence(compact === JSON.stringify(value) ? JSON.stringify(value, null, 2) : text.trim(), 'json');
 }
 
 /**
@@ -109,7 +115,7 @@ export function jsonAsCode(text: string): string {
  * @returns {string} - text unchanged when blank or already fenced by the model
  */
 export function codeAsBlock(text: string, language: string): string {
-  if (!text.trim() || text.includes('```')) return text;
+  if (!text.trim() || /^ {0,3}(```|~~~)/m.test(text)) return text;
   return fence(text.replace(/\n+$/, ''), language);
 }
 
