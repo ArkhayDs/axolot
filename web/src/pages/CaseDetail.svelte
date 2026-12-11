@@ -183,7 +183,7 @@
         {#if itemRuns.length > 0}
           <div class="columns">
             {#each itemRuns as run (run.id || run.label)}
-              <RunColumn {run} color={seriesColor(run.label, modelNames)} answers={run.answers} average={run.avg_score} />
+              <RunColumn {run} color={seriesColor(run.label, modelNames)} answers={run.answers} average={run.avg_score} codeLanguage={current?.category === 'code' ? current.language : ''} />
             {/each}
           </div>
         {:else}

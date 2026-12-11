@@ -1,14 +1,17 @@
 <script lang="ts">
   import type { Run } from '../lib/api';
   import { DEFAULT_TEMPERATURE_HINT, UNMEASURED_HINT, checkDetail, checkLabel, duration, modelVersion, number, score } from '../lib/format';
-  import { jsonAsCode } from '../lib/markdown';
+  import { codeAsBlock, jsonAsCode } from '../lib/markdown';
 
   import Icon from './Icon.svelte';
   import Markdown from './Markdown.svelte';
   import ModelName from './ModelName.svelte';
 
-  let { run, color, answers, average }: { run: Run; color: string; answers: number; average: number | null } = $props();
+  // codeLanguage: set for code cases only, so a bare code answer shows as a code block.
+  let { run, color, answers, average, codeLanguage = '' }: { run: Run; color: string; answers: number; average: number | null; codeLanguage?: string } = $props();
   let raw = $state(false);
+
+  const formatted = $derived(codeLanguage ? codeAsBlock(run.output, codeLanguage) : jsonAsCode(run.output));
 </script>
 
 <article class="run">
@@ -38,7 +41,7 @@
       <summary>Sortie</summary>
       <div class="output formatted">
         <button class="raw-toggle" type="button" aria-pressed={raw} onclick={() => (raw = !raw)}>Brut</button>
-        {#if raw}<pre>{run.output}</pre>{:else}<Markdown text={jsonAsCode(run.output)} />{/if}
+        {#if raw}<pre>{run.output}</pre>{:else}<Markdown text={formatted} />{/if}
       </div>
     </details>
   {/if}
@@ -101,6 +104,11 @@
     color: var(--ink-2);
     font-size: var(--text-sm);
     cursor: pointer;
+  }
+
+  /* A grid item grows to its widest line by default: an unwrapped code line would push past the card. */
+  details {
+    min-width: 0;
   }
 
   details .output {

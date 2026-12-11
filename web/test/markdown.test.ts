@@ -6,7 +6,7 @@ import { JSDOM } from 'jsdom';
 // DOMPurify binds to the global window when its module loads, hence the dynamic import.
 const { window } = new JSDOM('');
 Object.assign(globalThis, { window });
-const { jsonAsCode, renderMarkdown } = await import('../src/lib/markdown.ts');
+const { codeAsBlock, jsonAsCode, renderMarkdown } = await import('../src/lib/markdown.ts');
 
 /** Parse rendered HTML into a detached element to query it. */
 function dom(text: string): HTMLElement {
@@ -112,4 +112,31 @@ test('backticks inside JSON strings keep one block', () => {
 
 test('text, scalars and invalid JSON stay as they are', () => {
   for (const text of ['Bonjour', '42', '"mot"', '{"a":', '']) assert.equal(jsonAsCode(text), text);
+});
+
+test('a linked remote image keeps the outer link', () => {
+  const links = dom('[![badge](https://x.example/i.png)](https://site.example/)').querySelectorAll('a');
+  assert.equal(links.length, 1);
+  assert.equal(links[0].getAttribute('href'), 'https://site.example/');
+  assert.equal(links[0].textContent, 'Image : badge (x.example)');
+});
+
+test('task list items keep their done state', () => {
+  assert.deepEqual([...dom('- [x] fait\n- [ ] à faire').querySelectorAll('li')].map((item) => item.textContent?.trim()), ['☑ fait', '☐ à faire']);
+});
+
+test('only highlight classes survive', () => {
+  const box = dom('<a class="btn btn-primary" href="https://x.example">clé</a>\n\n```python\nx = 1\n```');
+  assert.equal(box.querySelector('a')?.hasAttribute('class'), false);
+  assert.ok(box.querySelector('pre code span[class^="hljs-"]'));
+});
+
+test('bare code shows as a block in the case language', () => {
+  const code = dom(codeAsBlock('SELECT a * 2, b * 3\n# total', 'sql')).querySelector('pre code');
+  assert.equal(code?.textContent, 'SELECT a * 2, b * 3\n# total\n');
+  assert.ok(code?.querySelector('span[class^="hljs-"]'));
+});
+
+test('code the model fenced itself or an empty answer stay as they are', () => {
+  for (const text of ['Voici :\n```sql\nSELECT 1\n```', '  ']) assert.equal(codeAsBlock(text, 'sql'), text);
 });

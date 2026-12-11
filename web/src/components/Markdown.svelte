@@ -5,6 +5,7 @@
   let { text }: { text: string } = $props();
 </script>
 
+<!-- shortcut: every streamed token rebuilds the whole HTML, so a link click or a sideways scroll can be lost until the answer ends; diff the DOM if users hit it. -->
 <div class="markdown">{@html renderMarkdown(text)}</div>
 
 <style>
@@ -46,11 +47,11 @@
 
   .markdown :global(code) {
     font-family: var(--mono);
-    font-size: 0.9em;
   }
 
   .markdown :global(:not(pre) > code) {
     padding: 0 var(--s1);
+    font-size: 0.9em;
     border-radius: var(--radius-sm);
     background: var(--raised);
   }
