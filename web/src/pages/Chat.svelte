@@ -16,10 +16,11 @@
   import type { Answer, ToolPart } from '../lib/chat';
   import { seriesColor } from '../lib/format';
   import { live } from '../lib/live.svelte';
-  import { rise, riseAfter } from '../lib/motion';
+  import { rise, riseAfter, riseSince } from '../lib/motion';
 
   interface Turn {
     question: string;
+    sentAt: number;
     answers: Answer[];
     searching: boolean;
     searchError: string;
@@ -131,6 +132,7 @@
     if (sending || !text || picks.length === 0) return;
     turns.push({
       question: text,
+      sentAt: performance.now(),
       answers: picks.map((model) => ({ key: model.key, model: model.name, providerId: model.providerId, local: model.type === 'local', vision: model.vision, parts: [], notices: [], state: 'waiting', error: '', metrics: null })),
       searching: useDocuments,
       searchError: '',
@@ -273,9 +275,9 @@
           <p class="muted" in:fly|global={riseAfter}>Recherche dans les documents...</p>
         {/if}
         {#if turn.searchError}
-          <p class="state state-critical" in:fly={rise}><Icon name="alert" size={16} /> <span>{turn.searchError}. <a href="#/reglages">Ouvrir les réglages</a></span></p>
+          <p class="state state-critical" in:fly={riseSince(turn.sentAt)}><Icon name="alert" size={16} /> <span>{turn.searchError}. <a href="#/reglages">Ouvrir les réglages</a></span></p>
         {/if}
-        <ChatSources passages={turn.passages} document={turn.document} image={turn.image} />
+        <ChatSources passages={turn.passages} sentAt={turn.sentAt} document={turn.document} image={turn.image} />
         <div class="answers">
           {#each turn.answers as answer (answer.key)}
             <ChatAnswer
