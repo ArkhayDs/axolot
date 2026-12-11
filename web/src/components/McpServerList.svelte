@@ -3,7 +3,8 @@
 
   import Icon from './Icon.svelte';
   import type { McpProbe, McpServer } from '../lib/api';
-  import { motion, stateOf } from '../lib/mcp';
+  import { stateOf } from '../lib/mcp';
+  import { motion } from '../lib/motion';
 
   let {
     servers = $bindable(),

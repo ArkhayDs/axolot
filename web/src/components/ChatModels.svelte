@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { cubicOut } from 'svelte/easing';
   import { slide } from 'svelte/transition';
 
   import Icon from './Icon.svelte';
@@ -7,6 +6,7 @@
   import type { ConnectionType } from '../lib/api';
   import { MAX_LOCAL, MAX_MODELS, pickBlock } from '../lib/chat';
   import { CONNECTIONS } from '../lib/format';
+  import { motion } from '../lib/motion';
 
   interface Pickable {
     key: string;
@@ -21,8 +21,6 @@
   // Key of the slot being changed, '' when the menu adds a model.
   let target = $state('');
   let picker: HTMLElement | undefined = $state();
-  // Svelte transitions run in JS, out of reach of the global reduced-motion CSS rule.
-  const menuMotion = { duration: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180, easing: cubicOut };
 
   const picks = $derived(chosen.map((key) => models.find((model) => model.key === key)).filter((model) => model !== undefined));
   const columns = $derived(
@@ -121,7 +119,7 @@
   </div>
 
   {#if open}
-    <div class="menu" role="group" aria-label="Modèles disponibles" transition:slide={menuMotion}>
+    <div class="menu" role="group" aria-label="Modèles disponibles" transition:slide={motion}>
       {#each columns as column (column.type)}
         <section style:flex-grow={column.models.length}>
           <h3>{column.title}{#if column.type === 'local'}<span class="note">&ensp;·&ensp;{MAX_LOCAL} au plus</span>{/if}</h3>
