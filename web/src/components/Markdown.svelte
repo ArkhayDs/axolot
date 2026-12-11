@@ -37,6 +37,7 @@
   .markdown {
     min-width: 0;
     overflow-wrap: anywhere;
+    white-space: normal;
   }
 
   .markdown > :global(*) {
@@ -86,6 +87,11 @@
     border-radius: var(--radius-sm);
     background: var(--ground);
     overflow-wrap: normal;
+  }
+
+  /* An .output box is already --ground: code blocks need another surface to stand out. */
+  :global(.output) .markdown :global(pre) {
+    background: var(--panel);
   }
 
   .markdown :global(:is(.hljs-keyword, .hljs-selector-tag)) {

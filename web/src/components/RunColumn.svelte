@@ -40,7 +40,7 @@
     <details open>
       <summary>Sortie</summary>
       <div class="output formatted">
-        <button class="raw-toggle" type="button" aria-pressed={raw} onclick={() => (raw = !raw)}>Brut</button>
+        <button class="btn raw-toggle" class:btn-primary={raw} type="button" aria-pressed={raw} onclick={() => (raw = !raw)}>Brut</button>
         {#if raw}<pre>{run.output}</pre>{:else}<Markdown text={formatted} />{/if}
       </div>
     </details>
@@ -115,6 +115,7 @@
     margin-top: var(--s2);
   }
 
+  /* Normal so the space between the button and the answer does not open an empty line. */
   .formatted {
     white-space: normal;
   }
@@ -122,11 +123,6 @@
   .formatted > pre {
     margin: 0;
     white-space: pre-wrap;
-  }
-
-  /* The box is already --ground: code blocks need another surface to stand out. */
-  .formatted :global(.markdown pre) {
-    background: var(--panel);
   }
 
   /* Sticky so it stays reachable while scrolling a long output. */
@@ -137,21 +133,7 @@
     min-height: 28px;
     margin-left: var(--s2);
     padding: 0 var(--s2);
-    border: 1px solid var(--axis);
     border-radius: var(--radius-sm);
-    background: var(--raised);
-    color: var(--ink);
     font-size: var(--text-sm);
-    cursor: pointer;
-  }
-
-  .raw-toggle:hover {
-    border-color: var(--accent);
-  }
-
-  .raw-toggle[aria-pressed='true'] {
-    border-color: var(--accent);
-    background: var(--accent);
-    color: var(--on-accent);
   }
 </style>
