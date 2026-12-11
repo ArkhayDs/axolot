@@ -1,13 +1,16 @@
 <script lang="ts">
+  import { fly } from 'svelte/transition';
+
   import Icon from './Icon.svelte';
   import type { ChatDocument, ChatImage, ChatPassage } from '../lib/api';
   import { number } from '../lib/format';
+  import { rise, riseAfter } from '../lib/motion';
 
   let { passages, document, image }: { passages: ChatPassage[]; document: ChatDocument | null; image: ChatImage | null } = $props();
 </script>
 
 {#if document}
-  <p class="attached muted">
+  <p class="attached muted" in:fly|global={riseAfter}>
     <Icon name="doc" size={16} />
     <span>{document.name}, {number(document.chars)} caractères lus</span>
     {#if document.truncated}
@@ -17,11 +20,11 @@
 {/if}
 
 {#if image}
-  <img class="sent" src="data:{image.media_type};base64,{image.data}" alt="Image jointe : {image.name}" />
+  <img class="sent" in:fly|global={riseAfter} src="data:{image.media_type};base64,{image.data}" alt="Image jointe : {image.name}" />
 {/if}
 
 {#if passages.length > 0}
-  <details class="sources">
+  <details class="sources" in:fly={rise}>
     <summary>Passages retrouvés ({passages.length})</summary>
     <ol>
       {#each passages as passage (passage.file + passage.position)}
